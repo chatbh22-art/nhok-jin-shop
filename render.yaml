@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nhok-jin-shop
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: ./data/nhok-jin-shop.sqlite
+    # Nếu nâng cấp lên gói Starter (trả phí) và muốn lưu dữ liệu SQLite bền vững sau mỗi lần redeploy,
+    # hãy bỏ comment phần disk bên dưới và đổi DB_PATH thành /var/data/nhok-jin-shop.sqlite:
+    # disk:
+    #   name: nhok-jin-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

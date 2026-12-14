@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nhok Jin Shop — Điện Tử &amp; Gia Dụng Chính Hãng, Deal Sốc Giao COD</title>
+  <meta name="description" content="Nhok Jin Shop chuyên thiết bị điện tử, phụ kiện công nghệ và gia dụng thông minh chính hãng. Flash Sale giảm tới 40%, miễn phí vận chuyển từ 500K, giao hàng COD toàn quốc.">
+  <link rel="icon" type="image/png" href="/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/store.css">
+</head>
+<body>
+  <!-- Promotional Topbar -->
+  <div class="promo-topbar">
+    <div class="container promo-topbar-inner">
+      <div class="promo-topbar-copy">
+        <span>⚡ FLASH SALE GIẢM TỚI 40% · FREESHIP ĐƠN TỪ 500K · KIỂM TRA HÀNG TRƯỚC KHI TRẢ COD</span>
+      </div>
+      <div class="promo-topbar-codes" aria-label="Mã giảm giá nhanh">
+        <span>Mã hot:</span>
+        <button type="button" class="topbar-code-btn" data-copy-code="NHOKJIN10">NHOKJIN10</button>
+        <button type="button" class="topbar-code-btn" data-copy-code="GIAM50K">GIAM50K</button>
+        <button type="button" class="topbar-code-btn" data-copy-code="FREESHIP">FREESHIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticky Header (Xám Đậm) -->
+  <header class="site-header">
+    <div class="container">
+      <div class="header-inner">
+        <a href="/" class="brand-link" aria-label="Trang chủ Nhok Jin Shop">
+          <div class="brand-logo-wrap">
+            <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+          </div>
+          <div class="brand-wordmark">
+            <span class="brand-name">NHOK JIN SHOP</span>
+            <span class="brand-sub">Điện tử &amp; Gia dụng thông minh</span>
+          </div>
+        </a>
+
+        <form class="header-search" id="storeSearchForm" role="search">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="storeSearchInput"
+            placeholder="Tìm tai nghe, nồi chiên, sạc GaN, mã SKU..."
+            aria-label="Tìm kiếm sản phẩm"
+          >
+          <button type="button" class="search-clear-btn" id="clearSearchBtn" aria-label="Xóa từ khóa">✕</button>
+          <button type="submit" class="search-submit-btn" id="searchSubmitBtn">Tìm</button>
+        </form>
+
+        <nav class="header-nav" aria-label="Điều hướng chính">
+          <a href="#flash-sale" class="nav-link">Flash Sale</a>
+          <a href="#san-pham" class="nav-link">Sản phẩm</a>
+          <a href="#uu-dai" class="nav-link">Voucher</a>
+          <a href="#tra-cuu" class="nav-link">Tra cứu đơn</a>
+          <a href="/admin" class="nav-link nav-link-admin">Quản trị</a>
+        </nav>
+
+        <button type="button" class="cart-trigger" id="openCartBtn" aria-label="Mở giỏ hàng">
+          <span>🛒 Giỏ hàng</span>
+          <span class="cart-count-pill tabular" id="cartBadgeCount">0</span>
+        </button>
+      </div>
+
+      <nav class="mobile-nav-bar" aria-label="Điều hướng di động">
+        <a href="#flash-sale" class="nav-link">🔥 Flash Sale</a>
+        <a href="#san-pham" class="nav-link">Sản phẩm</a>
+        <a href="#uu-dai" class="nav-link">Voucher</a>
+        <a href="#tra-cuu" class="nav-link">Tra cứu đơn</a>
+        <a href="/admin" class="nav-link nav-link-admin">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Band 1: Hero (Xám Đậm) -->
+    <section class="hero-band">
+      <div class="container hero-grid">
+        <div>
+          <p class="hero-kicker">Công nghệ &amp; Gia dụng thế hệ mới · Bảo hành chính hãng</p>
+          <h1 class="hero-title">Thiết bị chuẩn chất, giá deal cực bốc cho ngôi nhà hiện đại</h1>
+          <p class="hero-subtitle">
+            Khám phá bộ sưu tập tai nghe chống ồn, sạc nhanh GaN, nồi chiên cửa kính và máy lọc không khí tuyển chọn tại <strong>Nhok Jin Shop</strong>. Giao hàng toàn quốc, mở hộp kiểm tra trước khi thanh toán COD.
+          </p>
+          <div class="hero-actions">
+            <a href="#san-pham" class="btn btn-promo btn-lg" id="heroExploreBtn">Săn ưu đãi ngay</a>
+            <a href="#tra-cuu" class="btn btn-silver btn-lg" id="heroTrackBtn">Tra cứu đơn hàng</a>
+          </div>
+          <div class="hero-metrics">
+            <div>
+              <span class="hero-metric-val tabular">100%</span>
+              <span class="hero-metric-lbl">Chính hãng nguyên seal</span>
+            </div>
+            <div>
+              <span class="hero-metric-val tabular">0₫ Ship</span>
+              <span class="hero-metric-lbl">Đơn hàng từ 500.000₫</span>
+            </div>
+            <div>
+              <span class="hero-metric-val tabular">COD</span>
+              <span class="hero-metric-lbl">Kiểm hàng mới trả tiền</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="spotlight-card" id="heroSpotlight" aria-label="Deal nổi bật trong ngày">
+          <div class="spotlight-top">
+            <span class="spotlight-label">DEAL TÂM ĐIỂM HÔM NAY</span>
+            <span class="discount-tag tabular" id="spotlightDiscount">-40%</span>
+          </div>
+          <div class="spotlight-img-box">
+            <img id="spotlightImg" src="/images/products/tai-nghe-pro-x.jpg" alt="Tai nghe Bluetooth Nhok Jin Pro X ANC">
+          </div>
+          <h2 class="spotlight-name" id="spotlightName">Tai nghe Bluetooth Nhok Jin Pro X ANC</h2>
+          <p class="spotlight-desc" id="spotlightDesc">Chống ồn chủ động -42dB, pin tổng 32 giờ, chuẩn kháng nước IPX5.</p>
+          <div class="spotlight-price-row">
+            <div>
+              <span class="price-sale-lg tabular" id="spotlightSalePrice">890.000₫</span>
+              <span class="price-orig-lg tabular" id="spotlightOrigPrice">1.490.000₫</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-silver btn-sm" id="spotlightDetailBtn">Chi tiết</button>
+              <button type="button" class="btn btn-promo btn-sm" id="spotlightBuyBtn">Mua ngay COD</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Band 2: Flash Sale (Xám Đậm Nổi) -->
+    <section class="flash-band" id="flash-sale">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-eyebrow">Ưu đãi chớp nhoáng trong ngày</p>
+            <h2 class="section-title">⚡ Flash Sale Giá Sốc</h2>
+          </div>
+          <div class="countdown-wrap">
+            <span class="countdown-label">Kết thúc sau</span>
+            <div class="countdown-boxes" aria-label="Đồng hồ đếm ngược Flash Sale">
+              <span class="cd-box tabular" id="countdownHours">08</span>
+              <span>:</span>
+              <span class="cd-box tabular" id="countdownMinutes">45</span>
+              <span>:</span>
+              <span class="cd-box tabular" id="countdownSeconds">30</span>
+            </div>
+            <button type="button" class="btn btn-silver btn-sm" id="viewAllFlashBtn">Xem tất cả</button>
+          </div>
+        </div>
+        <div class="flash-grid" id="flashSaleGrid"></div>
+      </div>
+    </section>
+
+    <!-- Band 3: Product Catalog (Xám Trắng) -->
+    <section class="catalog-band" id="san-pham">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-eyebrow">Kho sản phẩm tuyển chọn</p>
+            <h2 class="section-title">Điện Tử &amp; Gia Dụng Chính Hãng</h2>
+          </div>
+        </div>
+
+        <div class="catalog-controls">
+          <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="Danh mục sản phẩm"></div>
+          <div class="catalog-sort-row">
+            <label for="sortSelect">Sắp xếp:</label>
+            <select class="select" id="sortSelect">
+              <option value="featured">Nổi bật nhất</option>
+              <option value="discount">Giảm giá sâu nhất</option>
+              <option value="bestseller">Bán chạy nhất</option>
+              <option value="price_asc">Giá thấp đến cao</option>
+              <option value="price_desc">Giá cao đến thấp</option>
+              <option value="newest">Mới cập nhật</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="catalog-meta-bar">
+          <span id="catalogResultMeta">Đang tải danh sách sản phẩm...</span>
+          <button type="button" class="btn btn-outline btn-sm" id="resetFiltersBtn" style="display:none;">Đặt lại bộ lọc</button>
+        </div>
+
+        <div class="product-grid" id="productGrid"></div>
+      </div>
+    </section>
+
+    <!-- Band 4: Vouchers & Trust Commitments (Xám Đậm) -->
+    <section class="vouchers-band" id="uu-dai">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-eyebrow">Tiết kiệm thêm khi thanh toán COD</p>
+            <h2 class="section-title">Kho Voucher Nhok Jin Shop</h2>
+          </div>
+        </div>
+
+        <div class="vouchers-grid" id="voucherCardsGrid"></div>
+
+        <div class="trust-grid">
+          <article class="trust-item">
+            <span class="trust-icon" aria-hidden="true">📦</span>
+            <h3 class="trust-title">Thanh toán COD linh hoạt</h3>
+            <p class="trust-desc">Đồng kiểm ngoại quan trước khi thanh toán tiền mặt cho shipper trên toàn quốc.</p>
+          </article>
+          <article class="trust-item">
+            <span class="trust-icon" aria-hidden="true">🛡️</span>
+            <h3 class="trust-title">Bảo hành 12–24 tháng</h3>
+            <p class="trust-desc">Lỗi kỹ thuật 1 đổi 1 trong 30 ngày đầu, bảo hành điện tử theo số điện thoại.</p>
+          </article>
+          <article class="trust-item">
+            <span class="trust-icon" aria-hidden="true">🚀</span>
+            <h3 class="trust-title">Giao nhanh 2H nội thành</h3>
+            <p class="trust-desc">Đóng gói chống sốc 3 lớp, miễn phí vận chuyển cho đơn từ 500.000₫.</p>
+          </article>
+          <article class="trust-item">
+            <span class="trust-icon" aria-hidden="true">💬</span>
+            <h3 class="trust-title">Tư vấn kỹ thuật tận tâm</h3>
+            <p class="trust-desc">Hỗ trợ hướng dẫn sử dụng, chọn công suất sạc &amp; phụ kiện chuẩn xác 24/7.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 5: Order Tracking (Xám Trắng) -->
+    <section class="tracking-band" id="tra-cuu">
+      <div class="container">
+        <div class="tracking-shell">
+          <p class="section-eyebrow">Cập nhật trạng thái thời gian thực</p>
+          <h2 class="section-title">Tra Cứu Đơn Hàng</h2>
+          <p style="margin:6px 0 0;color:var(--text-on-light-muted);font-size:14.5px;">
+            Nhập mã đơn hàng (ví dụ <span class="mono">NJ-20261214-1001</span>) hoặc số điện thoại đặt hàng để kiểm tra tiến độ giao COD.
+          </p>
+
+          <form class="tracking-form" id="trackOrderForm">
+            <label for="trackQueryInput" class="sr-only">Mã đơn hàng hoặc số điện thoại</label>
+            <input
+              type="text"
+              class="input"
+              id="trackQueryInput"
+              placeholder="Nhập mã đơn hàng hoặc số điện thoại (VD: NJ-20261214-1001)"
+              required
+            >
+            <button type="submit" class="btn btn-promo btn-lg" id="trackSubmitBtn">Tra cứu ngay</button>
+          </form>
+
+          <div class="tracking-hints">
+            <span>Thử nhanh:</span>
+            <button type="button" class="demo-chip" data-track-sample="NJ-20261214-1001">NJ-20261214-1001</button>
+            <button type="button" class="demo-chip" data-track-sample="0901234567">0901234567</button>
+          </div>
+
+          <div class="track-results" id="trackResults" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer (Xám Đậm) -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand-link" style="margin-bottom:12px;">
+            <div class="brand-logo-wrap">
+              <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+            </div>
+            <div class="brand-wordmark">
+              <span class="brand-name">NHOK JIN SHOP</span>
+              <span class="brand-sub">Điện tử &amp; Gia dụng chính hãng</span>
+            </div>
+          </div>
+          <p style="margin:0;max-width:44ch;font-size:13.5px;line-height:1.6;">
+            Cửa hàng trực tuyến chuyên thiết bị công nghệ, âm thanh, phụ kiện sạc nhanh GaN và đồ gia dụng thông minh với chính sách COD minh bạch, giá khuyến mãi mỗi ngày.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Danh mục nổi bật</h3>
+          <ul class="footer-links">
+            <li><a href="#san-pham" data-footer-cat="am-thanh">Âm thanh &amp; Tai nghe</a></li>
+            <li><a href="#san-pham" data-footer-cat="phu-kien">Phụ kiện &amp; Sạc nhanh</a></li>
+            <li><a href="#san-pham" data-footer-cat="gia-dung-bep">Gia dụng nhà bếp</a></li>
+            <li><a href="#san-pham" data-footer-cat="cham-soc-nha">Chăm sóc nhà cửa</a></li>
+            <li><a href="#san-pham" data-footer-cat="thiet-bi-thong-minh">Thiết bị thông minh</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Hỗ trợ &amp; Quản trị</h3>
+          <ul class="footer-links">
+            <li><a href="#flash-sale">Săn Flash Sale hôm nay</a></li>
+            <li><a href="#tra-cuu">Tra cứu đơn hàng COD</a></li>
+            <li><a href="#uu-dai">Kho Voucher giảm giá</a></li>
+            <li>Hotline hỗ trợ: <strong style="color:#fff;">1900 6868</strong></li>
+            <li><a href="/admin" style="color:#ff7a61;font-weight:700;">Trang Quản trị Admin →</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2026 Nhok Jin Shop. Điện tử &amp; Gia dụng thông minh.</span>
+        <span>Thanh toán COD · Dữ liệu SQLite · Sẵn sàng Render Node 22</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Cart Slide-Over Drawer -->
+  <div class="drawer-backdrop" id="cartDrawerBackdrop" aria-hidden="true">
+    <aside class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cartDrawerTitle">
+      <div class="cart-drawer-header">
+        <h2 id="cartDrawerTitle" style="margin:0;font-size:17px;font-weight:800;">🛒 Giỏ hàng của bạn</h2>
+        <button type="button" class="modal-close" id="closeCartBtn" aria-label="Đóng giỏ hàng">✕</button>
+      </div>
+
+      <div class="cart-freeship-bar" id="cartFreeshipBar">
+        <span id="freeshipMessage">Mua thêm 500.000₫ để được <strong>Freeship 0₫</strong></span>
+        <div class="freeship-track">
+          <div class="freeship-fill" id="freeshipProgressFill" style="width:0%;"></div>
+        </div>
+      </div>
+
+      <div class="cart-items-body" id="cartItemsContainer"></div>
+
+      <div class="cart-drawer-footer">
+        <div class="voucher-row">
+          <input type="text" class="input" id="cartVoucherInput" placeholder="Nhập mã giảm giá (VD: NHOKJIN10)" aria-label="Mã giảm giá">
+          <button type="button" class="btn btn-dark btn-sm" id="applyVoucherBtn">Áp dụng</button>
+        </div>
+        <div class="voucher-quick-pills" id="cartQuickVouchers"></div>
+
+        <div class="summary-lines">
+          <div class="summary-line">
+            <span>Tạm tính</span>
+            <strong class="tabular" id="cartSubtotalVal">0₫</strong>
+          </div>
+          <div class="summary-line" id="cartDiscountRow" style="display:none;color:#047857;">
+            <span>Giảm giá (<span id="cartAppliedVoucherCode"></span>)</span>
+            <strong class="tabular" id="cartDiscountVal">-0₫</strong>
+          </div>
+          <div class="summary-line">
+            <span>Phí vận chuyển</span>
+            <strong class="tabular" id="cartShippingVal">0₫</strong>
+          </div>
+          <div class="summary-line summary-total">
+            <span>Tổng thanh toán COD</span>
+            <span class="tabular" style="color:var(--promo);" id="cartTotalVal">0₫</span>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-promo btn-lg" id="proceedCheckoutBtn" style="width:100%;">
+          Tiến hành đặt hàng COD
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Product Detail Modal -->
+  <div class="modal-backdrop" id="productModalBackdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="detailModalTitle">Chi tiết sản phẩm</h2>
+        <button type="button" class="modal-close" id="closeProductModalBtn" aria-label="Đóng chi tiết">✕</button>
+      </div>
+      <div class="modal-body" id="productDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- COD Checkout Modal -->
+  <div class="modal-backdrop" id="checkoutModalBackdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="checkoutModalTitle">Đặt hàng &amp; Thanh toán COD</h2>
+        <button type="button" class="modal-close" id="closeCheckoutModalBtn" aria-label="Đóng đặt hàng">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="checkoutForm" class="checkout-grid">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="field">
+              <label for="checkoutName">Họ và tên người nhận *</label>
+              <input type="text" class="input" id="checkoutName" placeholder="Nguyễn Văn An" required minlength="2">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div class="field">
+                <label for="checkoutPhone">Số điện thoại *</label>
+                <input type="tel" class="input" id="checkoutPhone" placeholder="0901234567" required>
+              </div>
+              <div class="field">
+                <label for="checkoutEmail">Email (không bắt buộc)</label>
+                <input type="email" class="input" id="checkoutEmail" placeholder="email@example.com">
+              </div>
+            </div>
+            <div class="field">
+              <label for="checkoutAddress">Địa chỉ giao hàng chi tiết *</label>
+              <textarea class="textarea" id="checkoutAddress" placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố" required minlength="8"></textarea>
+            </div>
+            <div class="field">
+              <label for="checkoutNote">Ghi chú giao hàng</label>
+              <input type="text" class="input" id="checkoutNote" placeholder="VD: Giao giờ hành chính, gọi trước 15 phút...">
+            </div>
+            <div class="cod-banner">
+              <span aria-hidden="true">✅</span>
+              <div>
+                <strong>Thanh toán khi nhận hàng (COD):</strong> Không cần chuyển khoản trước. Quý khách kiểm tra sản phẩm nguyên vẹn rồi thanh toán trực tiếp cho nhân viên giao hàng.
+              </div>
+            </div>
+            <div id="checkoutErrorBox" style="display:none;color:var(--danger);font-size:13.5px;font-weight:600;"></div>
+          </div>
+
+          <div class="checkout-summary-box">
+            <h3 style="margin:0 0 12px;font-size:16px;">Tóm tắt đơn hàng</h3>
+            <div id="checkoutItemsList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;"></div>
+            <div class="summary-lines">
+              <div class="summary-line">
+                <span>Tạm tính</span>
+                <strong class="tabular" id="checkoutSubtotal">0₫</strong>
+              </div>
+              <div class="summary-line" id="checkoutDiscountRow" style="display:none;color:#047857;">
+                <span>Giảm giá</span>
+                <strong class="tabular" id="checkoutDiscount">-0₫</strong>
+              </div>
+              <div class="summary-line">
+                <span>Phí giao hàng</span>
+                <strong class="tabular" id="checkoutShipping">0₫</strong>
+              </div>
+              <div class="summary-line summary-total">
+                <span>Thu hộ COD</span>
+                <span class="tabular" style="color:var(--promo);" id="checkoutTotal">0₫</span>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-promo btn-lg" id="submitOrderBtn" style="width:100%;margin-top:6px;">
+              Xác nhận đặt hàng COD
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Success Modal -->
+  <div class="modal-backdrop" id="orderSuccessBackdrop" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="successModalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="successModalTitle">🎉 Đặt hàng thành công!</h2>
+        <button type="button" class="modal-close" id="closeSuccessModalBtn" aria-label="Đóng thông báo">✕</button>
+      </div>
+      <div class="modal-body" id="orderSuccessBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/store.js"></script>
+</body>
+</html>

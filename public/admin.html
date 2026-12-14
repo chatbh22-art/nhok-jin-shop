@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản trị Admin — Nhok Jin Shop</title>
+  <meta name="description" content="Trang quản trị Nhok Jin Shop: thống kê doanh thu, quản lý sản phẩm, xử lý đơn hàng COD và bảo mật tài khoản.">
+  <link rel="icon" type="image/png" href="/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin-body">
+  <!-- Login Screen -->
+  <section class="admin-login-screen" id="adminLoginView" style="display:none;">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+        <div>
+          <h1 style="margin:0;font-size:20px;font-weight:800;">NHOK JIN ADMIN</h1>
+          <p style="margin:2px 0 0;font-size:13px;color:var(--text-on-dark-muted);">Hệ thống quản lý bán hàng &amp; doanh thu</p>
+        </div>
+      </div>
+
+      <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="field">
+          <label for="loginUsername">Tên đăng nhập</label>
+          <input type="text" class="input" id="loginUsername" autocomplete="username" placeholder="admin" required>
+        </div>
+        <div class="field">
+          <label for="loginPassword">Mật khẩu</label>
+          <input type="password" class="input" id="loginPassword" autocomplete="current-password" placeholder="Nhập mật khẩu quản trị" required>
+        </div>
+        <div class="login-error" id="loginErrorBox" style="display:none;"></div>
+        <button type="submit" class="btn btn-promo btn-lg" id="loginSubmitBtn" style="width:100%;margin-top:4px;">
+          Đăng nhập quản trị
+        </button>
+      </form>
+
+      <div class="login-hint-box">
+        <div>Tài khoản mặc định khởi tạo: <span class="mono" style="color:#fff;">admin</span> / <span class="mono" style="color:#fff;">admin123</span></div>
+        <div style="margin-top:4px;">Khuyến nghị đổi mật khẩu ngay trong mục <strong>Đổi mật khẩu</strong> sau khi đăng nhập.</div>
+      </div>
+
+      <div style="margin-top:16px;text-align:center;">
+        <a href="/" class="btn btn-silver btn-sm">← Quay lại Cửa hàng</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Admin Dashboard Shell -->
+  <div class="admin-shell" id="adminAppView" style="display:none;">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="Menu quản trị">
+      <div class="sidebar-brand">
+        <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+        <div>
+          <div style="font-size:15.5px;font-weight:800;letter-spacing:0.03em;">NHOK JIN SHOP</div>
+          <div style="font-size:11.5px;color:var(--silver-dim);">Admin Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="sidebar-btn is-active" id="navStatsBtn" data-tab="stats">
+          <span aria-hidden="true">📊</span>
+          <span>Thống kê doanh thu</span>
+        </button>
+        <button type="button" class="sidebar-btn" id="navProductsBtn" data-tab="products">
+          <span aria-hidden="true">📦</span>
+          <span>Quản lý sản phẩm</span>
+        </button>
+        <button type="button" class="sidebar-btn" id="navOrdersBtn" data-tab="orders">
+          <span aria-hidden="true">🧾</span>
+          <span>Quản lý đơn hàng</span>
+        </button>
+        <button type="button" class="sidebar-btn" id="navPasswordBtn" data-tab="password">
+          <span aria-hidden="true">🔐</span>
+          <span>Đổi mật khẩu</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-user-pill">
+          <div style="color:var(--silver-dim);font-size:11px;">ĐANG ĐĂNG NHẬP</div>
+          <strong id="adminDisplayName" style="color:#fff;">Quản trị viên</strong>
+        </div>
+        <a href="/" class="btn btn-silver btn-sm" style="width:100%;">🛍️ Xem Cửa Hàng</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" style="width:100%;color:#fca5a5;">
+          Đăng xuất
+        </button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <button type="button" class="btn btn-outline btn-sm mobile-sidebar-btn" id="openSidebarBtn">☰ Menu</button>
+          <h1 id="adminPageHeading" style="margin:0;font-size:19px;font-weight:800;">Thống kê doanh thu</h1>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <a href="/" class="btn btn-outline btn-sm">Cửa hàng →</a>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        <!-- Tab 1: Revenue Analytics -->
+        <section class="tab-panel is-active" id="tabStats">
+          <div class="toolbar-row">
+            <div style="color:var(--text-on-light-muted);font-size:13.5px;">
+              Tổng quan hiệu suất kinh doanh, đơn hàng COD và cảnh báo tồn kho theo thời gian thực.
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select class="select" id="statsDaysSelect" aria-label="Khoảng thời gian thống kê" style="width:auto;">
+                <option value="7">7 ngày qua</option>
+                <option value="14">14 ngày qua</option>
+                <option value="30" selected>30 ngày qua</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="refreshStatsBtn">↻ Làm mới</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="kpiGrid"></div>
+
+          <div class="admin-card">
+            <div class="admin-card-head">
+              <div>
+                <h2 class="admin-card-title">Biểu đồ doanh thu theo ngày</h2>
+                <span style="font-size:12.5px;color:var(--text-on-light-muted);">Di chuột vào từng cột để xem chi tiết doanh thu và số đơn hàng</span>
+              </div>
+              <div class="chart-legend">
+                <span><span class="legend-dot" style="background:#9ca3af;"></span>Tổng doanh thu đặt</span>
+                <span><span class="legend-dot" style="background:#ff4d2e;"></span>Doanh thu đã giao</span>
+              </div>
+            </div>
+            <div class="chart-wrap" id="revenueChartContainer">
+              <div class="chart-tooltip" id="chartTooltip"></div>
+            </div>
+          </div>
+
+          <div class="insights-grid">
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <h2 class="admin-card-title">Doanh thu theo danh mục</h2>
+              </div>
+              <div id="categoryRevenueList"></div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <h2 class="admin-card-title">Sản phẩm bán chạy &amp; Đơn mới</h2>
+              </div>
+              <div id="topProductsList" class="mini-list" style="margin-bottom:18px;"></div>
+              <h3 style="margin:0 0 10px;font-size:14px;color:var(--text-on-light-muted);">Đơn hàng gần đây</h3>
+              <div id="recentOrdersList" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Products Management -->
+        <section class="tab-panel" id="tabProducts">
+          <div class="toolbar-row">
+            <div class="toolbar-filters">
+              <input type="search" class="input" id="adminProductSearch" placeholder="Tìm tên sản phẩm, mã SKU...">
+              <select class="select" id="adminProductCategory">
+                <option value="all">Tất cả danh mục</option>
+              </select>
+              <select class="select" id="adminProductStockFilter">
+                <option value="">Mọi mức tồn kho</option>
+                <option value="low">Sắp hết (1 - 5)</option>
+                <option value="out">Hết hàng (0)</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-promo" id="openAddProductBtn">+ Thêm sản phẩm</button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th>Danh mục</th>
+                  <th>Giá gốc / Khuyến mãi</th>
+                  <th>Tồn kho</th>
+                  <th>Trạng thái</th>
+                  <th style="text-align:right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="adminProductsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tab 3: Orders Management -->
+        <section class="tab-panel" id="tabOrders">
+          <div class="toolbar-row">
+            <div class="toolbar-filters">
+              <input type="search" class="input" id="adminOrderSearch" placeholder="Tìm mã đơn, tên khách, SĐT...">
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="refreshOrdersBtn">↻ Tải lại đơn hàng</button>
+          </div>
+
+          <div class="status-pills-row" id="orderStatusTabs">
+            <button type="button" class="filter-pill is-active" data-order-status="all">Tất cả</button>
+            <button type="button" class="filter-pill" data-order-status="pending">Chờ xác nhận</button>
+            <button type="button" class="filter-pill" data-order-status="confirmed">Đã xác nhận</button>
+            <button type="button" class="filter-pill" data-order-status="shipping">Đang giao</button>
+            <button type="button" class="filter-pill" data-order-status="delivered">Đã giao</button>
+            <button type="button" class="filter-pill" data-order-status="cancelled">Đã hủy</button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng</th>
+                  <th>Sản phẩm</th>
+                  <th>Tổng COD</th>
+                  <th>Ngày đặt</th>
+                  <th>Trạng thái</th>
+                  <th style="text-align:right;">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="adminOrdersTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tab 4: Change Password -->
+        <section class="tab-panel" id="tabPassword">
+          <div class="admin-card" style="max-width:500px;">
+            <div class="admin-card-head">
+              <h2 class="admin-card-title">Đổi mật khẩu quản trị viên</h2>
+            </div>
+            <form id="changePasswordForm" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="field">
+                <label for="currentPasswordInput">Mật khẩu hiện tại *</label>
+                <input type="password" class="input" id="currentPasswordInput" required autocomplete="current-password">
+              </div>
+              <div class="field">
+                <label for="newPasswordInput">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+                <input type="password" class="input" id="newPasswordInput" required minlength="6" autocomplete="new-password">
+              </div>
+              <div class="field">
+                <label for="confirmPasswordInput">Xác nhận mật khẩu mới *</label>
+                <input type="password" class="input" id="confirmPasswordInput" required minlength="6" autocomplete="new-password">
+              </div>
+              <div id="passwordMsgBox" style="display:none;font-size:13.5px;font-weight:600;"></div>
+              <button type="submit" class="btn btn-promo btn-lg" id="savePasswordBtn">Cập nhật mật khẩu</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Product Add/Edit Modal -->
+  <div class="modal-backdrop" id="productFormBackdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="productFormTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="productFormTitle">Thêm sản phẩm mới</h2>
+        <button type="button" class="modal-close" id="closeProductFormBtn" aria-label="Đóng biểu mẫu">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="productForm" style="display:flex;flex-direction:column;gap:14px;">
+          <input type="hidden" id="prodEditId">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="prodName">Tên sản phẩm *</label>
+              <input type="text" class="input" id="prodName" required minlength="2">
+            </div>
+            <div class="field">
+              <label for="prodSku">Mã SKU (tự sinh nếu bỏ trống)</label>
+              <input type="text" class="input mono" id="prodSku" placeholder="VD: NJ-AT-099">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="prodCategory">Danh mục *</label>
+              <select class="select" id="prodCategory" required></select>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="prodStock">Số lượng kho *</label>
+                <input type="number" class="input" id="prodStock" min="0" value="20" required>
+              </div>
+              <div class="field">
+                <label for="prodWarranty">Bảo hành (tháng)</label>
+                <input type="number" class="input" id="prodWarranty" min="0" value="12">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="prodOriginalPrice">Giá gốc (VNĐ) *</label>
+              <input type="number" class="input" id="prodOriginalPrice" min="1000" step="1000" required>
+            </div>
+            <div class="field">
+              <label for="prodSalePrice">Giá bán khuyến mãi (VNĐ) *</label>
+              <input type="number" class="input" id="prodSalePrice" min="1000" step="1000" required>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="prodShortDesc">Mô tả ngắn</label>
+            <input type="text" class="input" id="prodShortDesc" placeholder="Tóm tắt tính năng nổi bật hiển thị trên thẻ sản phẩm">
+          </div>
+
+          <div class="field">
+            <label for="prodDescription">Mô tả chi tiết</label>
+            <textarea class="textarea" id="prodDescription" placeholder="Thông tin chi tiết sản phẩm..."></textarea>
+          </div>
+
+          <div class="field">
+            <label for="prodSpecs">Thông số kỹ thuật (mỗi dòng dạng Nhãn: Giá trị)</label>
+            <textarea class="textarea mono" id="prodSpecs" style="font-size:13px;" placeholder="Công suất: 100W&#10;Bảo hành: 12 tháng"></textarea>
+          </div>
+
+          <div class="field">
+            <label>Hình ảnh sản phẩm (Tải file lên hoặc nhập đường dẫn URL)</label>
+            <div class="upload-box">
+              <img class="upload-preview-img" id="prodImagePreview" src="/images/products/tai-nghe-pro-x.jpg" alt="Xem trước ảnh">
+              <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+                <input type="file" id="productImageFile" accept="image/jpeg,image/png,image/webp,image/gif">
+                <input type="text" class="input" id="prodImageUrl" value="/images/products/tai-nghe-pro-x.jpg" placeholder="/images/products/... hoặc https://...">
+              </div>
+            </div>
+          </div>
+
+          <div class="checkbox-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="prodIsFlashSale"> Flash Sale
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="prodIsFeatured"> Nổi bật
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="prodIsActive" checked> Đang kinh doanh
+            </label>
+          </div>
+
+          <div id="prodFormError" style="display:none;color:var(--danger);font-size:13.5px;font-weight:600;"></div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:6px;">
+            <button type="button" class="btn btn-outline" id="cancelProductFormBtn">Hủy</button>
+            <button type="submit" class="btn btn-promo" id="saveProductBtn">Lưu sản phẩm</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Detail / Edit Modal -->
+  <div class="modal-backdrop" id="orderEditBackdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="orderEditTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="orderEditTitle">Chi tiết &amp; Chỉnh sửa đơn hàng</h2>
+        <button type="button" class="modal-close" id="closeOrderEditBtn" aria-label="Đóng đơn hàng">✕</button>
+      </div>
+      <div class="modal-body" id="orderEditBody"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModalBackdrop" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="confirmModalTitle">Xác nhận thao tác</h2>
+        <button type="button" class="modal-close" id="closeConfirmBtn" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" style="margin:0 0 18px;font-size:14.5px;"></p>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn-outline" id="cancelConfirmBtn">Hủy bỏ</button>
+          <button type="button" class="btn btn-danger" id="acceptConfirmBtn">Xác nhận xóa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

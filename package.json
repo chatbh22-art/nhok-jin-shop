@@ -1,0 +1,18 @@
+{
+  "name": "nhok-jin-shop",
+  "version": "1.0.0",
+  "description": "Website bán hàng điện tử & gia dụng Nhok Jin Shop (Node 22 + SQLite + COD + Admin)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13.0 <23"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/api.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}
