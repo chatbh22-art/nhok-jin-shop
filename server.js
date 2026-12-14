@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { initDb } = require('./src/db');
@@ -51,6 +52,7 @@ function createApp(customDbPath, options = {}) {
 
   const publicDir = path.join(__dirname, 'public');
   const viewsDir = path.join(__dirname, 'views');
+  const adminHtmlTemplate = fs.readFileSync(path.join(viewsDir, 'admin.html'), 'utf8');
 
   // 1. Always-open Render health check
   app.get('/api/health', (_req, res) => {
@@ -64,11 +66,25 @@ function createApp(customDbPath, options = {}) {
     });
   });
 
-  // 2. Static assets only (HTML templates live in views/ outside public/)
+  // 2. PWA Service Worker & Shopper Manifest with explicit headers
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.sendFile(path.join(publicDir, 'sw.js'));
+  });
+
+  app.get('/manifest-shop.json', (_req, res) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(publicDir, 'manifest-shop.json'));
+  });
+
+  // 3. Static assets only (HTML templates live in views/ outside public/)
   app.use('/uploads', express.static(uploadsDir, { maxAge: '7d' }));
   app.use(express.static(publicDir, { index: false }));
 
-  // 3. Anti-bot verification gate routes
+  // 4. Anti-bot verification gate routes
   app.get('/verify', (req, res) => {
     if (isHumanVerified(req)) {
       return res.redirect(302, sanitizeNextUrl(req.query.next));
@@ -83,18 +99,50 @@ function createApp(customDbPath, options = {}) {
 
   app.post('/api/bot-guard/verify', handleVerify);
 
-  // 4. Permanently hide legacy public admin routes
+  // 5. Permanently hide legacy public admin routes (including /admin/manifest.json)
   app.all(['/admin', '/admin/*', '/admin.html'], (_req, res) => {
     res.status(404).send('404 - Không tìm thấy trang.');
   });
 
-  // 5. Private Admin Portal page (requires human verification first)
-  app.get([adminPath, `${adminPath}/`], requireHumanPage(db), (_req, res) => {
+  // 6. Dynamic private Admin PWA manifest & portal page
+  app.get(`${adminPath}/manifest.json`, (_req, res) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    res.sendFile(path.join(viewsDir, 'admin.html'));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      id: adminPath,
+      name: 'Nhok Jin Admin — Quản Lý Cửa Hàng',
+      short_name: 'NJ Admin',
+      description: 'Ứng dụng quản trị doanh thu, sản phẩm và đơn hàng COD dành riêng cho chủ shop Nhok Jin.',
+      lang: 'vi',
+      start_url: adminPath,
+      scope: adminPath,
+      display: 'standalone',
+      orientation: 'portrait-primary',
+      background_color: '#181A1F',
+      theme_color: '#181A1F',
+      icons: [
+        { src: '/images/icons/admin-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/images/icons/admin-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/images/icons/admin-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    });
   });
 
-  // 6. Protected public & admin REST APIs
+  app.get([adminPath, `${adminPath}/`], requireHumanPage(db), (_req, res) => {
+    const html = adminHtmlTemplate.replace('__ADMIN_MANIFEST_URL__', `${adminPath}/manifest.json`);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(html);
+  });
+
+  // Ensure no non-configured manifest.json falls through to HTML routes
+  app.get('*/manifest.json', (_req, res) => {
+    res.status(404).json({ error: 'Manifest không tồn tại.' });
+  });
+
+  // 7. Protected public & admin REST APIs
   app.use('/api/admin', requireHumanApi(db), createAdminRouter(db, uploadsDir));
   app.use('/api', requireHumanApi(db), createPublicRouter(db));
 
@@ -102,7 +150,7 @@ function createApp(customDbPath, options = {}) {
     res.status(404).json({ error: 'API endpoint không tồn tại.' });
   });
 
-  // 7. Protected Storefront HTML routes
+  // 8. Protected Storefront HTML routes
   app.get(['/', '/index.html'], requireHumanPage(db), (_req, res) => {
     res.sendFile(path.join(viewsDir, 'index.html'));
   });

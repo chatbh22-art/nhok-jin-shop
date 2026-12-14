@@ -534,3 +534,69 @@ test('7. Admin password change enforces new credentials', async () => {
   });
   assert.equal(newLogin.status, 200);
 });
+
+test('8. Dual PWA manifests, service worker, offline page, and secret admin manifest isolation', async () => {
+  // Shopper manifest & icons
+  const shopManifest = await reqJson('/manifest-shop.json', { useHuman: false });
+  assert.equal(shopManifest.status, 200);
+  assert.match(shopManifest.headers.get('content-type') || '', /application\/manifest\+json/);
+  assert.equal(shopManifest.data.start_url, '/');
+  assert.equal(shopManifest.data.display, 'standalone');
+  for (const icon of shopManifest.data.icons) {
+    const res = await fetch(`${baseUrl}${icon.src}`);
+    assert.equal(res.status, 200);
+  }
+
+  // Service worker & offline page
+  const swRes = await reqJson('/sw.js', { useHuman: false });
+  assert.equal(swRes.status, 200);
+  assert.equal(swRes.headers.get('cache-control'), 'no-cache');
+  assert.match(swRes.data, /nj-shop-static-v1/);
+
+  const offlineRes = await reqJson('/offline.html', { useHuman: false });
+  assert.equal(offlineRes.status, 200);
+  assert.match(offlineRes.data, /Không có kết nối mạng/);
+
+  // Legacy /admin/manifest.json blocked
+  const legacyManifest = await reqJson('/admin/manifest.json', { useHuman: false });
+  assert.equal(legacyManifest.status, 404);
+
+  // Default private admin manifest & rendered HTML link
+  const adminManifest = await reqJson('/nj-portal-quan-tri/manifest.json', { useHuman: false });
+  assert.equal(adminManifest.status, 200);
+  assert.match(adminManifest.headers.get('content-type') || '', /application\/manifest\+json/);
+  assert.equal(adminManifest.data.id, '/nj-portal-quan-tri');
+  assert.equal(adminManifest.data.start_url, '/nj-portal-quan-tri');
+  assert.equal(adminManifest.data.short_name, 'NJ Admin');
+  for (const icon of adminManifest.data.icons) {
+    const res = await fetch(`${baseUrl}${icon.src}`);
+    assert.equal(res.status, 200);
+  }
+
+  const adminHtmlRes = await reqJson('/nj-portal-quan-tri');
+  assert.equal(adminHtmlRes.status, 200);
+  assert.match(adminHtmlRes.data, /href="\/nj-portal-quan-tri\/manifest\.json"/);
+  assert.equal(adminHtmlRes.data.includes('__ADMIN_MANIFEST_URL__'), false);
+
+  // Custom ADMIN_PATH instance isolates manifest cleanly
+  const customDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-pwa-custom-'));
+  const customApp = createApp(path.join(customDir, 'custom.sqlite'), { adminPath: '/rieng-tu-9988' });
+  const customServer = http.createServer(customApp);
+  await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
+  const customPort = customServer.address().port;
+  try {
+    const customManifestRes = await fetch(`http://127.0.0.1:${customPort}/rieng-tu-9988/manifest.json`);
+    assert.equal(customManifestRes.status, 200);
+    const customManifest = await customManifestRes.json();
+    assert.equal(customManifest.start_url, '/rieng-tu-9988');
+    assert.equal(customManifest.short_name, 'NJ Admin');
+
+    const oldDefaultManifest = await fetch(`http://127.0.0.1:${customPort}/nj-portal-quan-tri/manifest.json`);
+    assert.equal(oldDefaultManifest.status, 404);
+  } finally {
+    await new Promise((resolve) => customServer.close(resolve));
+    customApp.locals.close();
+    fs.rmSync(customDir, { recursive: true, force: true });
+  }
+});
+

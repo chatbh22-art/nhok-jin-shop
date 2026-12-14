@@ -2,8 +2,15 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#181A1F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NJ Admin">
+  <link rel="manifest" href="__ADMIN_MANIFEST_URL__">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/icons/admin-180.png">
   <title>Quản trị Admin — Nhok Jin Shop</title>
   <meta name="description" content="Trang quản trị Nhok Jin Shop: thống kê doanh thu, quản lý sản phẩm, xử lý đơn hàng COD và bảo mật tài khoản.">
   <link rel="icon" type="image/png" href="/images/favicon.png">
@@ -40,7 +47,8 @@
         </button>
       </form>
 
-      <div style="margin-top:16px;text-align:center;">
+      <div style="margin-top:16px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-silver btn-sm" id="loginInstallAppBtn" data-pwa-install>📲 Cài App Admin</button>
         <a href="/" class="btn btn-silver btn-sm">← Quay lại Cửa hàng</a>
       </div>
     </div>
@@ -83,6 +91,9 @@
           <div style="color:var(--silver-dim);font-size:11px;">ĐANG ĐĂNG NHẬP</div>
           <strong id="adminDisplayName" style="color:#fff;">Quản trị viên</strong>
         </div>
+        <button type="button" class="btn btn-promo btn-sm" id="sidebarInstallAppBtn" data-pwa-install style="width:100%;">
+          📲 Cài App Admin
+        </button>
         <a href="/" class="btn btn-silver btn-sm" style="width:100%;">🛍️ Xem Cửa Hàng</a>
         <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn" style="width:100%;color:#fca5a5;">
           Đăng xuất
@@ -97,6 +108,7 @@
           <h1 id="adminPageHeading" style="margin:0;font-size:19px;font-weight:800;">Thống kê doanh thu</h1>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn btn-promo btn-sm" id="topbarInstallAppBtn" data-pwa-install>📲 Cài App</button>
           <a href="/" class="btn btn-outline btn-sm">Cửa hàng →</a>
         </div>
       </header>
@@ -318,11 +330,14 @@
           </div>
 
           <div class="field">
-            <label>Hình ảnh sản phẩm (Tải file lên hoặc nhập đường dẫn URL)</label>
+            <label>Hình ảnh sản phẩm (Chụp/chọn ảnh từ máy hoặc nhập URL)</label>
             <div class="upload-box">
               <img class="upload-preview-img" id="prodImagePreview" src="/images/products/tai-nghe-pro-x.jpg" alt="Xem trước ảnh">
               <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
-                <input type="file" id="productImageFile" accept="image/jpeg,image/png,image/webp,image/gif">
+                <label class="btn btn-outline btn-sm" for="productImageFile" style="width:fit-content;cursor:pointer;">
+                  📷 Chụp ảnh / Chọn từ thư viện
+                </label>
+                <input type="file" id="productImageFile" accept="image/*" style="font-size:12.5px;">
                 <input type="text" class="input" id="prodImageUrl" value="/images/products/tai-nghe-pro-x.jpg" placeholder="/images/products/... hoặc https://...">
               </div>
             </div>
@@ -378,6 +393,27 @@
       </div>
     </div>
   </div>
+
+  <!-- Mobile Bottom Admin Navigation -->
+  <nav class="admin-bottom-nav" id="adminBottomNav" aria-label="Điều hướng quản trị di động">
+    <button type="button" class="admin-bottom-btn is-active" data-tab="stats">
+      <span class="admin-bottom-icon" aria-hidden="true">📊</span>
+      <span>Doanh thu</span>
+    </button>
+    <button type="button" class="admin-bottom-btn" data-tab="products">
+      <span class="admin-bottom-icon" aria-hidden="true">📦</span>
+      <span>Sản phẩm</span>
+    </button>
+    <button type="button" class="admin-bottom-btn" data-tab="orders">
+      <span class="admin-bottom-icon" aria-hidden="true">🧾</span>
+      <span>Đơn hàng</span>
+      <span class="admin-pending-badge tabular" id="pendingOrdersBadge">0</span>
+    </button>
+    <button type="button" class="admin-bottom-btn" data-tab="password">
+      <span class="admin-bottom-icon" aria-hidden="true">🔐</span>
+      <span>Mật khẩu</span>
+    </button>
+  </nav>
 
   <script type="module" src="/js/admin.js"></script>
 </body>

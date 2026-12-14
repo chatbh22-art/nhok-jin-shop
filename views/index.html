@@ -2,9 +2,16 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nhok Jin Shop — Điện Tử &amp; Gia Dụng Chính Hãng, Deal Sốc Giao COD</title>
   <meta name="description" content="Nhok Jin Shop chuyên thiết bị điện tử, phụ kiện công nghệ và gia dụng thông minh chính hãng. Flash Sale giảm tới 40%, miễn phí vận chuyển từ 500K, giao hàng COD toàn quốc.">
+  <meta name="theme-color" content="#181A1F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nhok Jin Shop">
+  <link rel="manifest" href="/manifest-shop.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/icons/shop-180.png">
   <link rel="icon" type="image/png" href="/images/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -61,10 +68,15 @@
           <a href="#tra-cuu" class="nav-link">Tra cứu đơn</a>
         </nav>
 
-        <button type="button" class="cart-trigger" id="openCartBtn" aria-label="Mở giỏ hàng">
-          <span>🛒 Giỏ hàng</span>
-          <span class="cart-count-pill tabular" id="cartBadgeCount">0</span>
-        </button>
+        <div class="header-actions-right">
+          <button type="button" class="pwa-install-btn" id="headerInstallAppBtn" data-pwa-install aria-label="Cài đặt ứng dụng Nhok Jin Shop">
+            <span>📲 Cài App</span>
+          </button>
+          <button type="button" class="cart-trigger" id="openCartBtn" aria-label="Mở giỏ hàng">
+            <span>🛒 Giỏ hàng</span>
+            <span class="cart-count-pill tabular" id="cartBadgeCount">0</span>
+          </button>
+        </div>
       </div>
 
       <nav class="mobile-nav-bar" aria-label="Điều hướng di động">
@@ -449,6 +461,31 @@
       <div class="modal-body" id="orderSuccessBody"></div>
     </div>
   </div>
+
+  <!-- Mobile Bottom App Navigation -->
+  <nav class="app-bottom-nav" id="shopBottomNav" aria-label="Thanh điều hướng ứng dụng">
+    <a href="#" class="bottom-nav-item is-active" data-bottom-nav="home">
+      <span class="bottom-nav-icon" aria-hidden="true">🏠</span>
+      <span>Trang chủ</span>
+    </a>
+    <a href="#flash-sale" class="bottom-nav-item" data-bottom-nav="flash">
+      <span class="bottom-nav-icon" aria-hidden="true">⚡</span>
+      <span>Flash Sale</span>
+    </a>
+    <a href="#san-pham" class="bottom-nav-item" data-bottom-nav="products">
+      <span class="bottom-nav-icon" aria-hidden="true">📦</span>
+      <span>Sản phẩm</span>
+    </a>
+    <a href="#tra-cuu" class="bottom-nav-item" data-bottom-nav="track">
+      <span class="bottom-nav-icon" aria-hidden="true">🔍</span>
+      <span>Tra cứu</span>
+    </a>
+    <button type="button" class="bottom-nav-item" id="bottomCartBtn" aria-label="Giỏ hàng">
+      <span class="bottom-nav-icon" aria-hidden="true">🛒</span>
+      <span>Giỏ hàng</span>
+      <span class="bottom-cart-badge tabular" id="bottomCartBadge">0</span>
+    </button>
+  </nav>
 
   <script type="module" src="/js/store.js"></script>
 </body>

@@ -7,6 +7,7 @@ import {
   apiFetch,
   showToast
 } from './utils.js';
+import { initPwa } from './pwa.js';
 
 const TAB_TITLES = {
   stats: 'Thống kê doanh thu',
@@ -27,6 +28,14 @@ const state = {
   confirmCallback: null
 };
 
+function updatePendingOrdersBadge(pendingCount) {
+  const badge = document.getElementById('pendingOrdersBadge');
+  if (!badge) return;
+  const count = Number(pendingCount) || 0;
+  badge.textContent = String(count);
+  badge.classList.toggle('is-visible', count > 0);
+}
+
 function showLoginView() {
   document.getElementById('adminLoginView').style.display = 'flex';
   document.getElementById('adminAppView').style.display = 'none';
@@ -43,7 +52,7 @@ function switchTab(tabName) {
   state.activeTab = tabName;
   document.getElementById('adminPageHeading').textContent = TAB_TITLES[tabName] || 'Quản trị';
 
-  document.querySelectorAll('.sidebar-btn[data-tab]').forEach((btn) => {
+  document.querySelectorAll('.sidebar-btn[data-tab], .admin-bottom-btn[data-tab]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.getAttribute('data-tab') === tabName);
   });
 
@@ -97,6 +106,7 @@ async function loadStats() {
   try {
     const data = await apiFetch(`/api/admin/stats?days=${state.statsDays}`);
     state.statsData = data;
+    updatePendingOrdersBadge(data.summary?.statusCounts?.pending || 0);
     renderKpis(data.summary);
     renderRevenueChart(data.revenueByDay || []);
     renderCategoryRevenue(data.revenueByCategory || []);
@@ -460,6 +470,9 @@ async function loadOrders() {
   try {
     const res = await apiFetch(`/api/admin/orders?${params.toString()}`);
     state.orders = res.orders || [];
+    if (state.orderStatusFilter === 'all' && !q) {
+      updatePendingOrdersBadge(state.orders.filter((o) => o.status === 'pending').length);
+    }
     renderOrdersTable();
   } catch (err) {
     if (err.status === 401) showLoginView();
@@ -727,8 +740,8 @@ function bindAdminEvents() {
     showToast('Đã đăng xuất khỏi hệ thống.', 'info');
   });
 
-  // Sidebar navigation
-  document.querySelectorAll('.sidebar-btn[data-tab]').forEach((btn) => {
+  // Sidebar & mobile bottom bar navigation
+  document.querySelectorAll('.sidebar-btn[data-tab], .admin-bottom-btn[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
   });
   document.getElementById('openSidebarBtn').addEventListener('click', openMobileSidebar);
@@ -922,6 +935,11 @@ function bindAdminEvents() {
 }
 
 async function initAdminPortal() {
+  initPwa({
+    appTitle: 'NJ Admin',
+    appSubtitle: 'Quản lý doanh thu, sản phẩm & đơn COD',
+    iconUrl: '/images/icons/admin-192.png'
+  });
   bindAdminEvents();
   try {
     const sess = await apiFetch('/api/admin/session');

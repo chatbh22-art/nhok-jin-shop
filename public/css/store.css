@@ -1436,6 +1436,18 @@
   }
 }
 
+@media (max-width: 768px) {
+  body {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+  .mobile-nav-bar {
+    display: none;
+  }
+  .app-bottom-nav {
+    display: grid;
+  }
+}
+
 @media (max-width: 680px) {
   .site-header {
     position: relative;
@@ -1453,15 +1465,16 @@
     width: 38px;
     height: 38px;
   }
-  .mobile-nav-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
-    padding-bottom: 10px;
+  .header-actions-right {
+    gap: 6px;
   }
-  .mobile-nav-bar::-webkit-scrollbar {
-    display: none;
+  .pwa-install-btn {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .cart-trigger {
+    padding: 8px 11px;
+    font-size: 12.5px;
   }
   .header-search {
     order: 3;
@@ -1498,3 +1511,90 @@
     gap: 10px;
   }
 }
+
+/* Header Action Pair & Mobile Bottom App Navigation */
+.header-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pwa-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 77, 46, 0.55);
+  background-color: rgba(255, 77, 46, 0.14);
+  color: #ff9c8a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.pwa-install-btn:hover {
+  background-color: var(--promo);
+  color: #ffffff;
+}
+
+.app-bottom-nav {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 450;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background-color: var(--bg-dark);
+  border-top: 1px solid var(--border-dark-strong);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 26px rgba(10, 12, 16, 0.34);
+}
+
+.bottom-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--silver-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.bottom-nav-item.is-active,
+.bottom-nav-item:hover {
+  color: #ff6a4d;
+}
+
+.bottom-nav-icon {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.bottom-cart-badge {
+  position: absolute;
+  top: 1px;
+  right: calc(50% - 19px);
+  min-width: 17px;
+  height: 17px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background-color: var(--promo);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+

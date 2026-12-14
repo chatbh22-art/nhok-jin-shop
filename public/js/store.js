@@ -7,6 +7,7 @@ import {
   showToast,
   copyToClipboard
 } from './utils.js';
+import { initPwa } from './pwa.js';
 
 const CART_STORAGE_KEY = 'nj_shop_cart_v1';
 const VOUCHER_STORAGE_KEY = 'nj_shop_voucher_v1';
@@ -418,6 +419,11 @@ async function removeCartItem(productId) {
 function renderCart() {
   const totalCount = state.cart.reduce((sum, i) => sum + i.quantity, 0);
   document.getElementById('cartBadgeCount').textContent = String(totalCount);
+  const bottomBadge = document.getElementById('bottomCartBadge');
+  if (bottomBadge) {
+    bottomBadge.textContent = String(totalCount);
+    bottomBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+  }
 
   const container = document.getElementById('cartItemsContainer');
   const totals = computeTotals();
@@ -1047,9 +1053,26 @@ function bindEvents() {
     const q = document.getElementById('trackQueryInput').value.trim();
     if (q) performOrderTrack(q);
   });
+
+  // Mobile bottom app navigation
+  document.getElementById('bottomCartBtn')?.addEventListener('click', openCartDrawer);
+  const bottomNav = document.getElementById('shopBottomNav');
+  if (bottomNav) {
+    bottomNav.addEventListener('click', (e) => {
+      const link = e.target.closest('a.bottom-nav-item');
+      if (!link) return;
+      bottomNav.querySelectorAll('.bottom-nav-item').forEach((el) => el.classList.remove('is-active'));
+      link.classList.add('is-active');
+    });
+  }
 }
 
 async function initStorefront() {
+  initPwa({
+    appTitle: 'Nhok Jin Shop',
+    appSubtitle: 'Mua sắm điện tử & gia dụng COD',
+    iconUrl: '/images/icons/shop-192.png'
+  });
   startFlashCountdown();
   bindEvents();
   renderCart();

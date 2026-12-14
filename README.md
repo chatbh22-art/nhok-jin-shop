@@ -74,3 +74,15 @@ Kho mã nguồn đã đi kèm cấu hình **`render.yaml`** (Render Blueprint) c
    - *(Khuyến nghị)* Key: `ADMIN_DEFAULT_PASSWORD` → Value: mật khẩu riêng của bạn, rồi nhấn **Save, rebuild, and deploy**.
 
 > **Lưu ý về lưu trữ SQLite trên Render**: Gói `free` sử dụng hệ thống tệp tạm thời (ephemeral disk), do đó cơ sở dữ liệu SQLite sẽ được tự động khởi tạo lại dữ liệu mẫu mỗi khi service khởi động lại hoặc redeploy. Nếu nâng cấp lên gói trả phí (**Starter**) và muốn lưu dữ liệu bền vững lâu dài, hãy bỏ comment phần `disk:` trong `render.yaml` và đổi `DB_PATH` thành `/var/data/nhok-jin-shop.sqlite`.
+
+---
+
+## Cài đặt 2 App trên Điện thoại (PWA)
+
+Hệ thống hỗ trợ cài đặt thành **2 ứng dụng riêng biệt** ngay từ trình duyệt (hoạt động trên cả iPhone và Android):
+
+1. **App Nhok Jin Shop (cho khách hàng):** Mở trang chủ web → bấm nút **📲 Cài App** trên đầu trang (hoặc dùng menu trình duyệt).
+   - **Android (Chrome):** Bấm **Cài đặt** ngay khi hộp thoại hiện lên (hoặc menu `⋮` → *Cài đặt ứng dụng*).
+   - **iPhone (Safari):** Bấm nút **Chia sẻ (⬆️)** ở thanh dưới → chọn **Thêm vào MH chính** → bấm **Thêm**.
+2. **App NJ Admin (dành riêng cho chủ shop):** Mở đúng đường dẫn bí mật `ADMIN_PATH` của bạn → bấm **📲 Cài App Admin** → cài đặt tương tự như trên để có biểu tượng riêng **NJ SHOP · ADMIN** trên màn hình chính.
+
