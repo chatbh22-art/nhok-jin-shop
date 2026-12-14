@@ -1,5 +1,11 @@
 'use strict';
 
+function asyncHandler(fn) {
+  return function asyncRouteWrapper(req, res, next) {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
 function slugify(text) {
   if (!text) return '';
   return String(text)
@@ -35,10 +41,9 @@ function formatVietnamDateCompact(date = new Date()) {
   return `${y}${m}${d}`;
 }
 
-function generateOrderCode(db) {
+async function generateOrderCode(db) {
   const datePart = formatVietnamDateCompact();
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const checkStmt = db.prepare('SELECT 1 FROM orders WHERE order_code = ?');
 
   for (let attempt = 0; attempt < 25; attempt++) {
     let suffix = '';
@@ -46,7 +51,8 @@ function generateOrderCode(db) {
       suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
     }
     const candidate = `NJ-${datePart}-${suffix}`;
-    if (!checkStmt.get(candidate)) {
+    const existing = await db.get('SELECT 1 FROM orders WHERE order_code = ?', [candidate]);
+    if (!existing) {
       return candidate;
     }
   }
@@ -118,6 +124,7 @@ function toSqlBool(val, defaultVal = 0) {
 }
 
 module.exports = {
+  asyncHandler,
   slugify,
   normalizePhone,
   generateOrderCode,

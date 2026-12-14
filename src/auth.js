@@ -31,13 +31,14 @@ function verifyPassword(password, storedHash) {
   }
 }
 
-function createSession(db, adminId) {
-  db.prepare("DELETE FROM admin_sessions WHERE expires_at <= datetime('now')").run();
+async function createSession(db, adminId) {
+  await db.run("DELETE FROM admin_sessions WHERE expires_at <= datetime('now')");
   const token = crypto.randomBytes(32).toString('hex');
-  db.prepare(
-    "INSERT INTO admin_sessions (token, admin_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))"
-  ).run(token, Number(adminId));
-  const row = db.prepare('SELECT expires_at FROM admin_sessions WHERE token = ?').get(token);
+  await db.run(
+    "INSERT INTO admin_sessions (token, admin_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))",
+    [token, Number(adminId)]
+  );
+  const row = await db.get('SELECT expires_at FROM admin_sessions WHERE token = ?', [token]);
   return { token, expiresAt: row ? row.expires_at : null };
 }
 
@@ -98,37 +99,39 @@ function clearSessionCookie(req, res) {
 }
 
 function requireAdmin(db) {
-  const sessionStmt = db.prepare(`
+  const sessionSql = `
     SELECT s.token, s.admin_id, s.expires_at, a.username, a.full_name
     FROM admin_sessions s
     JOIN admins a ON a.id = s.admin_id
     WHERE s.token = ? AND s.expires_at > datetime('now')
-  `);
-  const refreshStmt = db.prepare(
-    "UPDATE admin_sessions SET expires_at = datetime('now', '+1 day') WHERE token = ?"
-  );
+  `;
+  const refreshSql = "UPDATE admin_sessions SET expires_at = datetime('now', '+1 day') WHERE token = ?";
 
-  return function adminAuthMiddleware(req, res, next) {
-    const cookies = parseCookies(req.headers.cookie);
-    const token = cookies[COOKIE_NAME];
-    if (!token) {
-      return res.status(401).json({ error: 'Vui lòng đăng nhập quản trị viên.' });
+  return async function adminAuthMiddleware(req, res, next) {
+    try {
+      const cookies = parseCookies(req.headers.cookie);
+      const token = cookies[COOKIE_NAME];
+      if (!token) {
+        return res.status(401).json({ error: 'Vui lòng đăng nhập quản trị viên.' });
+      }
+
+      const session = await db.get(sessionSql, [token]);
+      if (!session) {
+        clearSessionCookie(req, res);
+        return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
+      }
+
+      await db.run(refreshSql, [token]);
+      req.admin = {
+        id: session.admin_id,
+        username: session.username,
+        full_name: session.full_name
+      };
+      req.sessionToken = token;
+      return next();
+    } catch (err) {
+      return next(err);
     }
-
-    const session = sessionStmt.get(token);
-    if (!session) {
-      clearSessionCookie(req, res);
-      return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
-    }
-
-    refreshStmt.run(token);
-    req.admin = {
-      id: session.admin_id,
-      username: session.username,
-      full_name: session.full_name
-    };
-    req.sessionToken = token;
-    return next();
   };
 }
 

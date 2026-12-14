@@ -61,13 +61,14 @@ function isHumanVerified(req) {
   return verifyHumanToken(cookies[HUMAN_COOKIE_NAME]);
 }
 
-function hasValidAdminSession(db, req) {
+async function hasValidAdminSession(db, req) {
   const cookies = parseCookies(req.headers.cookie);
   const adminToken = cookies[ADMIN_COOKIE_NAME];
   if (!adminToken) return false;
-  const row = db
-    .prepare("SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > datetime('now')")
-    .get(adminToken);
+  const row = await db.get(
+    "SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > datetime('now')",
+    [adminToken]
+  );
   return Boolean(row);
 }
 
@@ -256,25 +257,33 @@ function handleVerify(req, res) {
 }
 
 function requireHumanPage(db) {
-  return function humanPageGuard(req, res, next) {
-    if (isHumanVerified(req) || hasValidAdminSession(db, req)) {
-      return next();
+  return async function humanPageGuard(req, res, next) {
+    try {
+      if (isHumanVerified(req) || (await hasValidAdminSession(db, req))) {
+        return next();
+      }
+      const nextUrl = sanitizeNextUrl(req.originalUrl || '/');
+      return res.redirect(302, `/verify?next=${encodeURIComponent(nextUrl)}`);
+    } catch (err) {
+      return next(err);
     }
-    const nextUrl = sanitizeNextUrl(req.originalUrl || '/');
-    return res.redirect(302, `/verify?next=${encodeURIComponent(nextUrl)}`);
   };
 }
 
 function requireHumanApi(db) {
-  return function humanApiGuard(req, res, next) {
-    if (isHumanVerified(req) || hasValidAdminSession(db, req)) {
-      return next();
+  return async function humanApiGuard(req, res, next) {
+    try {
+      if (isHumanVerified(req) || (await hasValidAdminSession(db, req))) {
+        return next();
+      }
+      return res.status(403).json({
+        error: 'Vui lòng xác minh bạn không phải là robot trước khi tiếp tục.',
+        require_verification: true,
+        verify_url: '/verify'
+      });
+    } catch (err) {
+      return next(err);
     }
-    return res.status(403).json({
-      error: 'Vui lòng xác minh bạn không phải là robot trước khi tiếp tục.',
-      require_verification: true,
-      verify_url: '/verify'
-    });
   };
 }
 

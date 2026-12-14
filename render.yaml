@@ -16,12 +16,16 @@ services:
         generateValue: true
       - key: DB_PATH
         value: ./data/nhok-jin-shop.sqlite
-    # Bảo mật trang Quản trị riêng trên Render:
+    # Lưu dữ liệu VĨNH VIỄN 0đ trên Render Free bằng Turso Cloud SQLite (khuyên dùng):
     # Vào Render Dashboard -> Service "nhok-jin-shop" -> mục Environment -> Add Environment Variable:
-    # - ADMIN_PATH: đường dẫn bí mật chỉ mình bạn biết (ví dụ: /quan-tri-rieng-nj-2026). Nếu không đặt sẽ dùng mặc định /nj-portal-quan-tri
-    # - ADMIN_DEFAULT_PASSWORD: mật khẩu admin khởi tạo lần đầu (nếu muốn đổi khác mặc định)
+    # - TURSO_DATABASE_URL: link database từ Turso (dạng libsql://...)
+    # - TURSO_AUTH_TOKEN: token truy cập database từ Turso
     #
-    # Nếu nâng cấp lên gói Starter (trả phí) và muốn lưu dữ liệu SQLite bền vững sau mỗi lần redeploy,
+    # Bảo mật trang Quản trị riêng trên Render:
+    # - ADMIN_PATH: đường dẫn bí mật chỉ mình bạn biết (ví dụ: /quan-tri-rieng-nj-2026). Mặc định /nj-portal-quan-tri
+    # - ADMIN_DEFAULT_PASSWORD: mật khẩu admin khởi tạo lần đầu
+    #
+    # Hoặc nếu nâng cấp lên gói Starter (trả phí) và muốn lưu SQLite trực tiếp trên ổ cứng Render:
     # hãy bỏ comment phần disk bên dưới và đổi DB_PATH thành /var/data/nhok-jin-shop.sqlite:
     # disk:
     #   name: nhok-jin-data

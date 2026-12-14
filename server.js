@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { initDb } = require('./src/db');
+const { asyncHandler } = require('./src/utils/helpers');
 const { createPublicRouter } = require('./src/routes/public');
 const { createAdminRouter } = require('./src/routes/admin');
 const {
@@ -41,8 +42,8 @@ function resolveAdminPath(customPath) {
   return clean;
 }
 
-function createApp(customDbPath, options = {}) {
-  const { db, dbPath, uploadsDir } = initDb(customDbPath);
+async function createApp(customDbPath, options = {}) {
+  const { db, dbPath, uploadsDir, mode } = await initDb(customDbPath, options);
   const app = express();
   const adminPath = resolveAdminPath(options.adminPath);
 
@@ -55,16 +56,20 @@ function createApp(customDbPath, options = {}) {
   const adminHtmlTemplate = fs.readFileSync(path.join(viewsDir, 'admin.html'), 'utf8');
 
   // 1. Always-open Render health check
-  app.get('/api/health', (_req, res) => {
-    const check = db.prepare('SELECT 1 AS ok').get();
-    res.json({
-      status: 'ok',
-      service: 'nhok-jin-shop',
-      node: process.version,
-      db: check && check.ok === 1 ? 'connected' : 'error',
-      timestamp: new Date().toISOString()
-    });
-  });
+  app.get(
+    '/api/health',
+    asyncHandler(async (_req, res) => {
+      const check = await db.get('SELECT 1 AS ok');
+      res.json({
+        status: 'ok',
+        service: 'nhok-jin-shop',
+        node: process.version,
+        db: check && check.ok === 1 ? 'connected' : 'error',
+        storage: mode,
+        timestamp: new Date().toISOString()
+      });
+    })
+  );
 
   // 2. PWA Service Worker & Shopper Manifest with explicit headers
   app.get('/sw.js', (_req, res) => {
@@ -80,7 +85,25 @@ function createApp(customDbPath, options = {}) {
     res.sendFile(path.join(publicDir, 'manifest-shop.json'));
   });
 
-  // 3. Static assets only (HTML templates live in views/ outside public/)
+  // 3. Persistent DB media route (serves uploaded images stored in Turso / SQLite) + static assets
+  app.get(
+    '/uploads/:id',
+    asyncHandler(async (req, res, next) => {
+      const id = String(req.params.id || '').trim();
+      if (!/^[a-zA-Z0-9._-]+$/.test(id)) {
+        return res.status(404).send('Not found');
+      }
+      const asset = await db.get('SELECT mime_type, data_base64 FROM media_assets WHERE id = ?', [
+        id
+      ]);
+      if (!asset) {
+        return next();
+      }
+      res.setHeader('Content-Type', asset.mime_type);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(Buffer.from(asset.data_base64, 'base64'));
+    })
+  );
   app.use('/uploads', express.static(uploadsDir, { maxAge: '7d' }));
   app.use(express.static(publicDir, { index: false }));
 
@@ -113,7 +136,8 @@ function createApp(customDbPath, options = {}) {
       id: adminPath,
       name: 'Nhok Jin Admin — Quản Lý Cửa Hàng',
       short_name: 'NJ Admin',
-      description: 'Ứng dụng quản trị doanh thu, sản phẩm và đơn hàng COD dành riêng cho chủ shop Nhok Jin.',
+      description:
+        'Ứng dụng quản trị doanh thu, sản phẩm và đơn hàng COD dành riêng cho chủ shop Nhok Jin.',
       lang: 'vi',
       start_url: adminPath,
       scope: adminPath,
@@ -124,7 +148,12 @@ function createApp(customDbPath, options = {}) {
       icons: [
         { src: '/images/icons/admin-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
         { src: '/images/icons/admin-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/images/icons/admin-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        {
+          src: '/images/icons/admin-maskable-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable'
+        }
       ]
     });
   });
@@ -143,7 +172,7 @@ function createApp(customDbPath, options = {}) {
   });
 
   // 7. Protected public & admin REST APIs
-  app.use('/api/admin', requireHumanApi(db), createAdminRouter(db, uploadsDir));
+  app.use('/api/admin', requireHumanApi(db), createAdminRouter(db));
   app.use('/api', requireHumanApi(db), createPublicRouter(db));
 
   app.use('/api', (_req, res) => {
@@ -164,7 +193,7 @@ function createApp(customDbPath, options = {}) {
 
   app.use((err, _req, res, _next) => {
     if (err && err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ error: 'Kích thước ảnh vượt quá giới hạn 5MB.' });
+      return res.status(400).json({ error: 'Kích thước ảnh vượt quá giới hạn 3MB.' });
     }
     if (err && err.statusCode) {
       return res.status(err.statusCode).json({ error: err.message });
@@ -190,22 +219,30 @@ function createApp(customDbPath, options = {}) {
 
 if (require.main === module) {
   const PORT = Number(process.env.PORT) || 3000;
-  const app = createApp();
-  const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Nhok Jin Shop running on http://0.0.0.0:${PORT} (Node ${process.version})`);
-  });
+  createApp()
+    .then((app) => {
+      const server = app.listen(PORT, '0.0.0.0', () => {
+        console.log(
+          `Nhok Jin Shop running on http://0.0.0.0:${PORT} (Node ${process.version}, DB: ${app.locals.db.mode})`
+        );
+      });
 
-  const shutdown = (signal) => {
-    console.log(`Received ${signal}, shutting down gracefully...`);
-    server.close(() => {
-      app.locals.close();
-      process.exit(0);
+      const shutdown = (signal) => {
+        console.log(`Received ${signal}, shutting down gracefully...`);
+        server.close(() => {
+          app.locals.close();
+          process.exit(0);
+        });
+        setTimeout(() => process.exit(1), 5000).unref();
+      };
+
+      process.on('SIGTERM', () => shutdown('SIGTERM'));
+      process.on('SIGINT', () => shutdown('SIGINT'));
+    })
+    .catch((err) => {
+      console.error('Failed to start Nhok Jin Shop:', err);
+      process.exit(1);
     });
-    setTimeout(() => process.exit(1), 5000).unref();
-  };
-
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = { createApp, resolveAdminPath };

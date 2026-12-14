@@ -1,8 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { runInTransaction } = require('../db');
 const {
+  asyncHandler,
   normalizePhone,
   generateOrderCode,
   parseSpecs,
@@ -43,15 +43,16 @@ function formatProductRow(row) {
   };
 }
 
-function evaluateVoucher(db, rawCode, subtotal) {
+async function evaluateVoucher(db, rawCode, subtotal) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) {
     return { ok: false, status: 400, error: 'Vui lòng nhập mã giảm giá.' };
   }
 
-  const voucher = db
-    .prepare('SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1')
-    .get(code);
+  const voucher = await db.get(
+    'SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1',
+    [code]
+  );
 
   if (!voucher) {
     return { ok: false, status: 404, error: `Mã giảm giá "${code}" không tồn tại hoặc đã hết hạn.` };
@@ -95,336 +96,392 @@ function evaluateVoucher(db, rawCode, subtotal) {
   };
 }
 
-function attachOrderItems(db, orders) {
+async function attachOrderItems(db, orders) {
   if (!orders.length) return [];
-  const itemStmt = db.prepare(`
+  const sql = `
     SELECT id, order_id, product_id, product_name, product_image, unit_price, quantity, line_total
     FROM order_items
     WHERE order_id = ?
     ORDER BY id ASC
-  `);
-  return orders.map((order) => ({
-    ...order,
-    items: itemStmt.all(order.id)
-  }));
+  `;
+  const results = [];
+  for (const order of orders) {
+    const items = await db.all(sql, [order.id]);
+    results.push({ ...order, items });
+  }
+  return results;
 }
 
 function createPublicRouter(db) {
   const router = express.Router();
 
-  router.get('/health', (_req, res) => {
-    const check = db.prepare('SELECT 1 AS ok').get();
-    res.json({
-      status: 'ok',
-      service: 'nhok-jin-shop',
-      node: process.version,
-      db: check && check.ok === 1 ? 'connected' : 'error',
-      timestamp: new Date().toISOString()
-    });
-  });
+  router.get(
+    '/health',
+    asyncHandler(async (_req, res) => {
+      const check = await db.get('SELECT 1 AS ok');
+      res.json({
+        status: 'ok',
+        service: 'nhok-jin-shop',
+        node: process.version,
+        db: check && check.ok === 1 ? 'connected' : 'error',
+        storage: db.mode,
+        timestamp: new Date().toISOString()
+      });
+    })
+  );
 
-  router.get('/categories', (_req, res) => {
-    const rows = db
-      .prepare(`
+  router.get(
+    '/categories',
+    asyncHandler(async (_req, res) => {
+      const rows = await db.all(`
         SELECT c.id, c.name, c.slug, c.icon, c.sort_order,
                COUNT(CASE WHEN p.is_active = 1 THEN 1 END) AS product_count
         FROM categories c
         LEFT JOIN products p ON p.category_id = c.id
         GROUP BY c.id
         ORDER BY c.sort_order ASC, c.id ASC
-      `)
-      .all();
-    res.json({ categories: rows });
-  });
+      `);
+      res.json({ categories: rows });
+    })
+  );
 
-  router.get('/products', (req, res) => {
-    const conditions = ['p.is_active = 1'];
-    const params = [];
+  router.get(
+    '/products',
+    asyncHandler(async (req, res) => {
+      const conditions = ['p.is_active = 1'];
+      const params = [];
 
-    const category = String(req.query.category || '').trim();
-    if (category && category !== 'all') {
-      if (/^\d+$/.test(category)) {
-        conditions.push('p.category_id = ?');
-        params.push(Number(category));
-      } else {
-        conditions.push('c.slug = ?');
-        params.push(category);
+      const category = String(req.query.category || '').trim();
+      if (category && category !== 'all') {
+        if (/^\d+$/.test(category)) {
+          conditions.push('p.category_id = ?');
+          params.push(Number(category));
+        } else {
+          conditions.push('c.slug = ?');
+          params.push(category);
+        }
       }
-    }
 
-    const search = String(req.query.search || '').trim();
-    if (search) {
-      const pattern = `%${search}%`;
-      conditions.push('(p.name LIKE ? OR p.sku LIKE ? OR p.short_desc LIKE ? OR p.description LIKE ?)');
-      params.push(pattern, pattern, pattern, pattern);
-    }
-
-    if (req.query.flash_sale === '1' || req.query.flash_sale === 'true') {
-      conditions.push('p.is_flash_sale = 1');
-    }
-
-    if (req.query.featured === '1' || req.query.featured === 'true') {
-      conditions.push('p.is_featured = 1');
-    }
-
-    if (req.query.on_sale === '1' || req.query.on_sale === 'true') {
-      conditions.push('p.original_price > p.sale_price');
-    }
-
-    const sortMap = {
-      featured: 'p.is_featured DESC, p.is_flash_sale DESC, p.sold_count DESC, p.id DESC',
-      discount:
-        'CASE WHEN p.original_price > 0 THEN CAST((p.original_price - p.sale_price) AS REAL) / p.original_price ELSE 0 END DESC, p.sold_count DESC',
-      price_asc: 'p.sale_price ASC, p.id DESC',
-      price_desc: 'p.sale_price DESC, p.id DESC',
-      newest: 'p.created_at DESC, p.id DESC',
-      bestseller: 'p.sold_count DESC, p.id DESC'
-    };
-    const sortKey = String(req.query.sort || 'featured');
-    const orderBy = sortMap[sortKey] || sortMap.featured;
-
-    const sql = `
-      SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
-      FROM products p
-      JOIN categories c ON c.id = p.category_id
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY ${orderBy}
-    `;
-    const rows = db.prepare(sql).all(...params);
-    const products = rows.map(formatProductRow);
-    res.json({ products, total: products.length });
-  });
-
-  router.get('/products/:idOrSlug', (req, res) => {
-    const key = String(req.params.idOrSlug || '').trim();
-    const sql = `
-      SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
-      FROM products p
-      JOIN categories c ON c.id = p.category_id
-      WHERE p.is_active = 1 AND (p.id = ? OR p.slug = ?)
-      LIMIT 1
-    `;
-    const numericId = /^\d+$/.test(key) ? Number(key) : -1;
-    const row = db.prepare(sql).get(numericId, key);
-    if (!row) {
-      return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
-    }
-    return res.json({ product: formatProductRow(row) });
-  });
-
-  router.get('/vouchers', (_req, res) => {
-    const vouchers = db
-      .prepare('SELECT code, discount_type, discount_value, min_order, max_discount FROM vouchers WHERE is_active = 1 ORDER BY id ASC')
-      .all();
-    res.json({ vouchers });
-  });
-
-  router.post('/vouchers/validate', (req, res) => {
-    const code = req.body?.code;
-    const subtotal = toInt(req.body?.subtotal, 0);
-    const result = evaluateVoucher(db, code, subtotal);
-    if (!result.ok) {
-      return res.status(result.status).json({ error: result.error });
-    }
-    const baseShipping = subtotal >= FREE_SHIP_THRESHOLD || result.free_shipping ? 0 : STANDARD_SHIPPING_FEE;
-    return res.json({
-      valid: true,
-      voucher: result.voucher,
-      discount_amount: result.discount_amount,
-      free_shipping: result.free_shipping,
-      shipping_fee: baseShipping,
-      total_preview: Math.max(0, subtotal - result.discount_amount + baseShipping)
-    });
-  });
-
-  router.post('/orders', (req, res) => {
-    const customerName = String(req.body?.customer_name || '').trim();
-    const customerPhone = normalizePhone(req.body?.customer_phone);
-    const customerEmail = String(req.body?.customer_email || '').trim();
-    const shippingAddress = String(req.body?.shipping_address || '').trim();
-    const note = String(req.body?.note || '').trim();
-    const voucherCodeRaw = String(req.body?.voucher_code || '').trim().toUpperCase();
-    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
-
-    if (customerName.length < 2) {
-      return res.status(400).json({ error: 'Vui lòng nhập họ tên người nhận (tối thiểu 2 ký tự).' });
-    }
-    if (!customerPhone) {
-      return res.status(400).json({ error: 'Số điện thoại không hợp lệ (ví dụ: 0901234567).' });
-    }
-    if (shippingAddress.length < 8) {
-      return res.status(400).json({ error: 'Vui lòng nhập địa chỉ giao hàng chi tiết (tối thiểu 8 ký tự).' });
-    }
-    if (rawItems.length === 0) {
-      return res.status(400).json({ error: 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm.' });
-    }
-
-    const mergedMap = new Map();
-    for (const item of rawItems) {
-      const productId = Number(item?.product_id);
-      const quantity = Number(item?.quantity);
-      if (!Number.isInteger(productId) || productId <= 0 || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
-        return res.status(400).json({ error: 'Số lượng sản phẩm không hợp lệ (từ 1 đến 50).' });
+      const search = String(req.query.search || '').trim();
+      if (search) {
+        const pattern = `%${search}%`;
+        conditions.push(
+          '(p.name LIKE ? OR p.sku LIKE ? OR p.short_desc LIKE ? OR p.description LIKE ?)'
+        );
+        params.push(pattern, pattern, pattern, pattern);
       }
-      const prev = mergedMap.get(productId) || 0;
-      if (prev + quantity > 50) {
-        return res.status(400).json({ error: 'Mỗi sản phẩm tối đa 50 chiếc trong một đơn hàng.' });
+
+      if (req.query.flash_sale === '1' || req.query.flash_sale === 'true') {
+        conditions.push('p.is_flash_sale = 1');
       }
-      mergedMap.set(productId, prev + quantity);
-    }
 
-    try {
-      const createdOrder = runInTransaction(db, () => {
-        const selectProd = db.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1');
-        const resolvedItems = [];
-        let subtotal = 0;
+      if (req.query.featured === '1' || req.query.featured === 'true') {
+        conditions.push('p.is_featured = 1');
+      }
 
-        for (const [productId, quantity] of mergedMap.entries()) {
-          const product = selectProd.get(productId);
-          if (!product) {
-            const err = new Error('Sản phẩm trong giỏ không còn kinh doanh.');
-            err.statusCode = 400;
-            throw err;
-          }
-          if (product.stock < quantity) {
-            const err = new Error(
-              product.stock === 0
-                ? `Sản phẩm "${product.name}" hiện đã hết hàng.`
-                : `Sản phẩm "${product.name}" chỉ còn ${product.stock} sản phẩm trong kho.`
+      if (req.query.on_sale === '1' || req.query.on_sale === 'true') {
+        conditions.push('p.original_price > p.sale_price');
+      }
+
+      const sortMap = {
+        featured: 'p.is_featured DESC, p.is_flash_sale DESC, p.sold_count DESC, p.id DESC',
+        discount:
+          'CASE WHEN p.original_price > 0 THEN CAST((p.original_price - p.sale_price) AS REAL) / p.original_price ELSE 0 END DESC, p.sold_count DESC',
+        price_asc: 'p.sale_price ASC, p.id DESC',
+        price_desc: 'p.sale_price DESC, p.id DESC',
+        newest: 'p.created_at DESC, p.id DESC',
+        bestseller: 'p.sold_count DESC, p.id DESC'
+      };
+      const sortKey = String(req.query.sort || 'featured');
+      const orderBy = sortMap[sortKey] || sortMap.featured;
+
+      const sql = `
+        SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY ${orderBy}
+      `;
+      const rows = await db.all(sql, params);
+      const products = rows.map(formatProductRow);
+      res.json({ products, total: products.length });
+    })
+  );
+
+  router.get(
+    '/products/:idOrSlug',
+    asyncHandler(async (req, res) => {
+      const key = String(req.params.idOrSlug || '').trim();
+      const sql = `
+        SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        WHERE p.is_active = 1 AND (p.id = ? OR p.slug = ?)
+        LIMIT 1
+      `;
+      const numericId = /^\d+$/.test(key) ? Number(key) : -1;
+      const row = await db.get(sql, [numericId, key]);
+      if (!row) {
+        return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
+      }
+      return res.json({ product: formatProductRow(row) });
+    })
+  );
+
+  router.get(
+    '/vouchers',
+    asyncHandler(async (_req, res) => {
+      const vouchers = await db.all(
+        'SELECT code, discount_type, discount_value, min_order, max_discount FROM vouchers WHERE is_active = 1 ORDER BY id ASC'
+      );
+      res.json({ vouchers });
+    })
+  );
+
+  router.post(
+    '/vouchers/validate',
+    asyncHandler(async (req, res) => {
+      const code = req.body?.code;
+      const subtotal = toInt(req.body?.subtotal, 0);
+      const result = await evaluateVoucher(db, code, subtotal);
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      const baseShipping =
+        subtotal >= FREE_SHIP_THRESHOLD || result.free_shipping ? 0 : STANDARD_SHIPPING_FEE;
+      return res.json({
+        valid: true,
+        voucher: result.voucher,
+        discount_amount: result.discount_amount,
+        free_shipping: result.free_shipping,
+        shipping_fee: baseShipping,
+        total_preview: Math.max(0, subtotal - result.discount_amount + baseShipping)
+      });
+    })
+  );
+
+  router.post(
+    '/orders',
+    asyncHandler(async (req, res) => {
+      const customerName = String(req.body?.customer_name || '').trim();
+      const customerPhone = normalizePhone(req.body?.customer_phone);
+      const customerEmail = String(req.body?.customer_email || '').trim();
+      const shippingAddress = String(req.body?.shipping_address || '').trim();
+      const note = String(req.body?.note || '').trim();
+      const voucherCodeRaw = String(req.body?.voucher_code || '')
+        .trim()
+        .toUpperCase();
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+
+      if (customerName.length < 2) {
+        return res
+          .status(400)
+          .json({ error: 'Vui lòng nhập họ tên người nhận (tối thiểu 2 ký tự).' });
+      }
+      if (!customerPhone) {
+        return res
+          .status(400)
+          .json({ error: 'Số điện thoại không hợp lệ (ví dụ: 0901234567).' });
+      }
+      if (shippingAddress.length < 8) {
+        return res
+          .status(400)
+          .json({ error: 'Vui lòng nhập địa chỉ giao hàng chi tiết (tối thiểu 8 ký tự).' });
+      }
+      if (rawItems.length === 0) {
+        return res.status(400).json({ error: 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm.' });
+      }
+
+      const mergedMap = new Map();
+      for (const item of rawItems) {
+        const productId = Number(item?.product_id);
+        const quantity = Number(item?.quantity);
+        if (
+          !Number.isInteger(productId) ||
+          productId <= 0 ||
+          !Number.isInteger(quantity) ||
+          quantity < 1 ||
+          quantity > 50
+        ) {
+          return res.status(400).json({ error: 'Số lượng sản phẩm không hợp lệ (từ 1 đến 50).' });
+        }
+        const prev = mergedMap.get(productId) || 0;
+        if (prev + quantity > 50) {
+          return res
+            .status(400)
+            .json({ error: 'Mỗi sản phẩm tối đa 50 chiếc trong một đơn hàng.' });
+        }
+        mergedMap.set(productId, prev + quantity);
+      }
+
+      try {
+        const createdOrder = await db.transaction(async (tx) => {
+          const resolvedItems = [];
+          let subtotal = 0;
+
+          for (const [productId, quantity] of mergedMap.entries()) {
+            const product = await tx.get(
+              'SELECT * FROM products WHERE id = ? AND is_active = 1',
+              [productId]
             );
-            err.statusCode = 400;
-            throw err;
+            if (!product) {
+              const err = new Error('Sản phẩm trong giỏ không còn kinh doanh.');
+              err.statusCode = 400;
+              throw err;
+            }
+            if (product.stock < quantity) {
+              const err = new Error(
+                product.stock === 0
+                  ? `Sản phẩm "${product.name}" hiện đã hết hàng.`
+                  : `Sản phẩm "${product.name}" chỉ còn ${product.stock} sản phẩm trong kho.`
+              );
+              err.statusCode = 400;
+              throw err;
+            }
+
+            const lineTotal = product.sale_price * quantity;
+            subtotal += lineTotal;
+            resolvedItems.push({
+              product,
+              quantity,
+              lineTotal
+            });
           }
 
-          const lineTotal = product.sale_price * quantity;
-          subtotal += lineTotal;
-          resolvedItems.push({
-            product,
-            quantity,
-            lineTotal
-          });
-        }
+          let discountAmount = 0;
+          let freeShippingByVoucher = false;
+          let appliedVoucherCode = '';
 
-        let discountAmount = 0;
-        let freeShippingByVoucher = false;
-        let appliedVoucherCode = '';
-
-        if (voucherCodeRaw) {
-          const vCheck = evaluateVoucher(db, voucherCodeRaw, subtotal);
-          if (!vCheck.ok) {
-            const err = new Error(vCheck.error);
-            err.statusCode = vCheck.status;
-            throw err;
+          if (voucherCodeRaw) {
+            const vCheck = await evaluateVoucher(tx, voucherCodeRaw, subtotal);
+            if (!vCheck.ok) {
+              const err = new Error(vCheck.error);
+              err.statusCode = vCheck.status;
+              throw err;
+            }
+            discountAmount = vCheck.discount_amount;
+            freeShippingByVoucher = vCheck.free_shipping;
+            appliedVoucherCode = vCheck.voucher.code;
           }
-          discountAmount = vCheck.discount_amount;
-          freeShippingByVoucher = vCheck.free_shipping;
-          appliedVoucherCode = vCheck.voucher.code;
-        }
 
-        const shippingFee = subtotal >= FREE_SHIP_THRESHOLD || freeShippingByVoucher ? 0 : STANDARD_SHIPPING_FEE;
-        const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
-        const orderCode = generateOrderCode(db);
+          const shippingFee =
+            subtotal >= FREE_SHIP_THRESHOLD || freeShippingByVoucher
+              ? 0
+              : STANDARD_SHIPPING_FEE;
+          const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
+          const orderCode = await generateOrderCode(tx);
 
-        const orderRes = db
-          .prepare(`
+          const orderRes = await tx.run(
+            `
             INSERT INTO orders (
               order_code, customer_name, customer_phone, customer_email,
               shipping_address, note, subtotal, discount_amount, shipping_fee,
               total_amount, voucher_code, payment_method, status
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COD', 'pending')
-          `)
-          .run(
-            orderCode,
-            customerName,
-            customerPhone,
-            customerEmail,
-            shippingAddress,
-            note,
-            subtotal,
-            discountAmount,
-            shippingFee,
-            totalAmount,
-            appliedVoucherCode
+          `,
+            [
+              orderCode,
+              customerName,
+              customerPhone,
+              customerEmail,
+              shippingAddress,
+              note,
+              subtotal,
+              discountAmount,
+              shippingFee,
+              totalAmount,
+              appliedVoucherCode
+            ]
           );
 
-        const orderId = Number(orderRes.lastInsertRowid);
-        const insertItemStmt = db.prepare(`
-          INSERT INTO order_items (
-            order_id, product_id, product_name, product_image, unit_price, quantity, line_total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        `);
-        const updateStockStmt = db.prepare(`
-          UPDATE products
-          SET stock = stock - ?, sold_count = sold_count + ?, updated_at = datetime('now')
-          WHERE id = ?
-        `);
+          const orderId = Number(orderRes.lastInsertRowid);
+          for (const entry of resolvedItems) {
+            await tx.run(
+              `
+              INSERT INTO order_items (
+                order_id, product_id, product_name, product_image, unit_price, quantity, line_total
+              ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            `,
+              [
+                orderId,
+                entry.product.id,
+                entry.product.name,
+                entry.product.image_url,
+                entry.product.sale_price,
+                entry.quantity,
+                entry.lineTotal
+              ]
+            );
+            await tx.run(
+              `
+              UPDATE products
+              SET stock = stock - ?, sold_count = sold_count + ?, updated_at = datetime('now')
+              WHERE id = ?
+            `,
+              [entry.quantity, entry.quantity, entry.product.id]
+            );
+          }
 
-        for (const entry of resolvedItems) {
-          insertItemStmt.run(
-            orderId,
-            entry.product.id,
-            entry.product.name,
-            entry.product.image_url,
-            entry.product.sale_price,
-            entry.quantity,
-            entry.lineTotal
-          );
-          updateStockStmt.run(entry.quantity, entry.quantity, entry.product.id);
+          const orderRow = await tx.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+          const [withItems] = await attachOrderItems(tx, [orderRow]);
+          return withItems;
+        });
+
+        return res.status(201).json({
+          order: createdOrder,
+          message: 'Đặt hàng COD thành công! Nhok Jin Shop sẽ liên hệ xác nhận sớm nhất.'
+        });
+      } catch (err) {
+        if (err.statusCode) {
+          return res.status(err.statusCode).json({ error: err.message });
         }
-
-        const orderRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-        return attachOrderItems(db, [orderRow])[0];
-      });
-
-      return res.status(201).json({
-        order: createdOrder,
-        message: 'Đặt hàng COD thành công! Nhok Jin Shop sẽ liên hệ xác nhận sớm nhất.'
-      });
-    } catch (err) {
-      if (err.statusCode) {
-        return res.status(err.statusCode).json({ error: err.message });
+        throw err;
       }
-      throw err;
-    }
-  });
+    })
+  );
 
-  router.get('/orders/track', (req, res) => {
-    const rawQuery = String(req.query.q || '').trim();
-    if (rawQuery.length < 6) {
-      return res.status(400).json({
-        error: 'Vui lòng nhập mã đơn hàng (ví dụ: NJ-20261214-1001) hoặc số điện thoại (tối thiểu 6 ký tự).'
-      });
-    }
+  router.get(
+    '/orders/track',
+    asyncHandler(async (req, res) => {
+      const rawQuery = String(req.query.q || '').trim();
+      if (rawQuery.length < 6) {
+        return res.status(400).json({
+          error: 'Vui lòng nhập mã đơn hàng (VD: NJ-...) hoặc số điện thoại (tối thiểu 6 ký tự).'
+        });
+      }
 
-    const upperCode = rawQuery.toUpperCase();
-    const normalizedPhone = normalizePhone(rawQuery);
+      const upperCode = rawQuery.toUpperCase();
+      const normalizedPhone = normalizePhone(rawQuery);
 
-    let rows = [];
-    if (normalizedPhone) {
-      rows = db
-        .prepare(`
+      let rows = [];
+      if (normalizedPhone) {
+        rows = await db.all(
+          `
           SELECT * FROM orders
           WHERE UPPER(order_code) = ? OR customer_phone = ?
           ORDER BY created_at DESC, id DESC
           LIMIT 10
-        `)
-        .all(upperCode, normalizedPhone);
-    } else {
-      rows = db
-        .prepare(`
+        `,
+          [upperCode, normalizedPhone]
+        );
+      } else {
+        rows = await db.all(
+          `
           SELECT * FROM orders
           WHERE UPPER(order_code) = ?
           ORDER BY created_at DESC, id DESC
           LIMIT 10
-        `)
-        .all(upperCode);
-    }
+        `,
+          [upperCode]
+        );
+      }
 
-    return res.json({
-      orders: attachOrderItems(db, rows),
-      query: rawQuery
-    });
-  });
+      return res.json({
+        orders: await attachOrderItems(db, rows),
+        query: rawQuery
+      });
+    })
+  );
 
   return router;
 }

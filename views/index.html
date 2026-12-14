@@ -118,24 +118,44 @@
           </div>
         </div>
 
-        <aside class="spotlight-card" id="heroSpotlight" aria-label="Deal nổi bật trong ngày">
-          <div class="spotlight-top">
-            <span class="spotlight-label">DEAL TÂM ĐIỂM HÔM NAY</span>
-            <span class="discount-tag tabular" id="spotlightDiscount">-40%</span>
-          </div>
-          <div class="spotlight-img-box">
-            <img id="spotlightImg" src="/images/products/tai-nghe-pro-x.jpg" alt="Tai nghe Bluetooth Nhok Jin Pro X ANC">
-          </div>
-          <h2 class="spotlight-name" id="spotlightName">Tai nghe Bluetooth Nhok Jin Pro X ANC</h2>
-          <p class="spotlight-desc" id="spotlightDesc">Chống ồn chủ động -42dB, pin tổng 32 giờ, chuẩn kháng nước IPX5.</p>
-          <div class="spotlight-price-row">
-            <div>
-              <span class="price-sale-lg tabular" id="spotlightSalePrice">890.000₫</span>
-              <span class="price-orig-lg tabular" id="spotlightOrigPrice">1.490.000₫</span>
+        <aside class="spotlight-card" id="heroSpotlight" aria-label="Thông tin nổi bật Nhok Jin Shop">
+          <div id="spotlightBrandView">
+            <div class="spotlight-top">
+              <span class="spotlight-label">NHOK JIN SHOP · CHÍNH HÃNG 100%</span>
+              <span class="discount-tag">COD TOÀN QUỐC</span>
             </div>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-silver btn-sm" id="spotlightDetailBtn">Chi tiết</button>
-              <button type="button" class="btn btn-promo btn-sm" id="spotlightBuyBtn">Mua ngay COD</button>
+            <div class="spotlight-img-box">
+              <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+            </div>
+            <h2 class="spotlight-name">Điện tử &amp; Gia dụng thông minh</h2>
+            <p class="spotlight-desc" style="margin-bottom:12px;">
+              Đồng kiểm ngoại quan trước khi thanh toán · Bảo hành chính hãng 12–24 tháng · Hỗ trợ kỹ thuật 24/7.
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="#san-pham" class="btn btn-promo btn-sm">Xem danh mục sản phẩm</a>
+              <a href="#tra-cuu" class="btn btn-silver btn-sm">Tra cứu đơn hàng</a>
+            </div>
+          </div>
+
+          <div id="spotlightProductView" style="display:none;">
+            <div class="spotlight-top">
+              <span class="spotlight-label">DEAL TÂM ĐIỂM HÔM NAY</span>
+              <span class="discount-tag tabular" id="spotlightDiscount"></span>
+            </div>
+            <div class="spotlight-img-box">
+              <img id="spotlightImg" src="/images/logo.jpg" alt="Sản phẩm nổi bật">
+            </div>
+            <h2 class="spotlight-name" id="spotlightName"></h2>
+            <p class="spotlight-desc" id="spotlightDesc"></p>
+            <div class="spotlight-price-row">
+              <div>
+                <span class="price-sale-lg tabular" id="spotlightSalePrice"></span>
+                <span class="price-orig-lg tabular" id="spotlightOrigPrice"></span>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-silver btn-sm" id="spotlightDetailBtn">Chi tiết</button>
+                <button type="button" class="btn btn-promo btn-sm" id="spotlightBuyBtn">Mua ngay COD</button>
+              </div>
             </div>
           </div>
         </aside>
@@ -143,7 +163,7 @@
     </section>
 
     <!-- Band 2: Flash Sale (Xám Đậm Nổi) -->
-    <section class="flash-band" id="flash-sale">
+    <section class="flash-band" id="flash-sale" style="display:none;">
       <div class="container">
         <div class="section-head">
           <div>
@@ -244,7 +264,7 @@
           <p class="section-eyebrow">Cập nhật trạng thái thời gian thực</p>
           <h2 class="section-title">Tra Cứu Đơn Hàng</h2>
           <p style="margin:6px 0 0;color:var(--text-on-light-muted);font-size:14.5px;">
-            Nhập mã đơn hàng (ví dụ <span class="mono">NJ-20261214-1001</span>) hoặc số điện thoại đặt hàng để kiểm tra tiến độ giao COD.
+            Nhập mã đơn hàng (VD: <span class="mono">NJ-...</span>) hoặc số điện thoại đặt hàng để kiểm tra tiến độ giao COD.
           </p>
 
           <form class="tracking-form" id="trackOrderForm">
@@ -253,17 +273,11 @@
               type="text"
               class="input"
               id="trackQueryInput"
-              placeholder="Nhập mã đơn hàng hoặc số điện thoại (VD: NJ-20261214-1001)"
+              placeholder="Nhập mã đơn hàng hoặc số điện thoại đặt hàng..."
               required
             >
             <button type="submit" class="btn btn-promo btn-lg" id="trackSubmitBtn">Tra cứu ngay</button>
           </form>
-
-          <div class="tracking-hints">
-            <span>Thử nhanh:</span>
-            <button type="button" class="demo-chip" data-track-sample="NJ-20261214-1001">NJ-20261214-1001</button>
-            <button type="button" class="demo-chip" data-track-sample="0901234567">0901234567</button>
-          </div>
 
           <div class="track-results" id="trackResults" aria-live="polite"></div>
         </div>

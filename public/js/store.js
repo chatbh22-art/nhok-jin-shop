@@ -129,16 +129,38 @@ function startFlashCountdown() {
 function renderSpotlight() {
   const featured =
     state.flashProducts[0] || state.allProducts.find((p) => p.is_featured) || state.allProducts[0];
-  if (!featured) return;
+  const brandView = document.getElementById('spotlightBrandView');
+  const productView = document.getElementById('spotlightProductView');
 
-  document.getElementById('spotlightDiscount').textContent = `-${featured.discount_percent}%`;
+  if (!featured) {
+    if (brandView) brandView.style.display = 'block';
+    if (productView) productView.style.display = 'none';
+    return;
+  }
+
+  if (brandView) brandView.style.display = 'none';
+  if (productView) productView.style.display = 'block';
+
+  const discEl = document.getElementById('spotlightDiscount');
+  if (featured.discount_percent > 0) {
+    discEl.textContent = `-${featured.discount_percent}%`;
+    discEl.style.display = 'inline-flex';
+  } else {
+    discEl.style.display = 'none';
+  }
   const imgEl = document.getElementById('spotlightImg');
   imgEl.src = featured.image_url;
   imgEl.alt = featured.name;
   document.getElementById('spotlightName').textContent = featured.name;
   document.getElementById('spotlightDesc').textContent = featured.short_desc;
   document.getElementById('spotlightSalePrice').textContent = formatVND(featured.sale_price);
-  document.getElementById('spotlightOrigPrice').textContent = formatVND(featured.original_price);
+  const origEl = document.getElementById('spotlightOrigPrice');
+  if (featured.original_price > featured.sale_price) {
+    origEl.textContent = formatVND(featured.original_price);
+    origEl.style.display = 'inline';
+  } else {
+    origEl.style.display = 'none';
+  }
 
   document.getElementById('spotlightDetailBtn').onclick = () => openProductModal(featured.id);
   document.getElementById('spotlightBuyBtn').onclick = () => {
@@ -148,14 +170,17 @@ function renderSpotlight() {
 }
 
 function renderFlashSale() {
+  const section = document.getElementById('flash-sale');
   const grid = document.getElementById('flashSaleGrid');
   if (!grid) return;
 
   if (!state.flashProducts.length) {
-    grid.innerHTML = '<p style="color:var(--text-on-dark-muted);">Hiện chưa có sản phẩm Flash Sale.</p>';
+    if (section) section.style.display = 'none';
+    grid.innerHTML = '';
     return;
   }
 
+  if (section) section.style.display = '';
   grid.innerHTML = state.flashProducts
     .slice(0, 5)
     .map((p) => {
@@ -247,6 +272,16 @@ function renderCatalog(products) {
   meta.innerHTML = parts.join(' ');
 
   if (!products.length) {
+    if (!hasFilter && state.allProducts.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-catalog">
+          <h3 style="margin:0 0 8px;">Cửa hàng đang cập nhật sản phẩm mới</h3>
+          <p style="margin:0;color:var(--text-on-light-muted);">Quý khách vui lòng quay lại sau hoặc liên hệ Hotline <strong>1900 6868</strong> để được tư vấn nhanh.</p>
+        </div>
+      `;
+      return;
+    }
+
     grid.innerHTML = `
       <div class="empty-catalog">
         <h3 style="margin:0 0 8px;">Không tìm thấy sản phẩm phù hợp</h3>

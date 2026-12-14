@@ -644,3 +644,37 @@
   display: inline-flex;
 }
 
+/* Storage Mode Indicator Pill */
+.storage-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.storage-pill-turso {
+  background-color: rgba(16, 185, 129, 0.14);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.admin-sidebar .storage-pill-turso {
+  color: #6ee7b7;
+}
+
+.storage-pill-local {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.admin-sidebar .storage-pill-local {
+  color: #fcd34d;
+}
+
+

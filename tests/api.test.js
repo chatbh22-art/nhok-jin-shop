@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { createApp } = require('../server');
+const { normalizeTursoUrl } = require('../src/db');
 
 let tmpDir;
 let app;
@@ -14,6 +15,8 @@ let server;
 let baseUrl;
 let humanCookie = '';
 let adminCookie = '';
+let earbudsProd = null;
+let ganChargerProd = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,7 +55,7 @@ test.before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nhok-jin-test-'));
   const dbPath = path.join(tmpDir, 'test.sqlite');
   process.env.UPLOADS_DIR = path.join(tmpDir, 'uploads');
-  app = createApp(dbPath);
+  app = await createApp(dbPath);
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -71,12 +74,16 @@ test.after(async () => {
   }
 });
 
-test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides /admin', async () => {
+test('0. Anti-bot gate, clean empty store start, normalizeTursoUrl, and hidden /admin', async () => {
+  assert.equal(normalizeTursoUrl('  "turso://myshop-user.turso.io"  '), 'libsql://myshop-user.turso.io');
+  assert.equal(normalizeTursoUrl('libsql://shop-user.turso.io'), 'libsql://shop-user.turso.io');
+
   // Health endpoint remains open for Render
   const health = await reqJson('/api/health', { useHuman: false });
   assert.equal(health.status, 200);
   assert.equal(health.data.status, 'ok');
   assert.equal(health.data.db, 'connected');
+  assert.equal(health.data.storage, 'local');
   assert.match(health.data.node, /^v22\./);
 
   // Unverified visitor redirected to /verify
@@ -96,7 +103,8 @@ test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides 
   // Tampered cookie rejected
   const tamperedRes = await reqJson('/api/products', {
     useHuman: false,
-    cookie: 'nj_human_verified=9999999999999.0000000000000000000000000000000000000000000000000000000000000000'
+    cookie:
+      'nj_human_verified=9999999999999.0000000000000000000000000000000000000000000000000000000000000000'
   });
   assert.equal(tamperedRes.status, 403);
 
@@ -182,12 +190,28 @@ test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides 
   assert.ok(rawHumanCookie.includes('HttpOnly'));
   humanCookie = rawHumanCookie.split(';')[0];
 
-  // Storefront loads cleanly without any /admin links
+  // Storefront loads cleanly with ZERO hardcoded demo products or /admin links
   const homeRes = await reqJson('/');
   assert.equal(homeRes.status, 200);
   assert.match(homeRes.data, /NHOK JIN SHOP/);
   assert.equal(homeRes.data.includes('/admin'), false);
   assert.equal(homeRes.data.includes('Quản trị'), false);
+  assert.equal(homeRes.data.includes('Tai nghe Bluetooth Nhok Jin Pro X ANC'), false);
+  assert.equal(homeRes.data.includes('NJ-20261214-1001'), false);
+  assert.equal(homeRes.data.includes('/images/products/'), false);
+
+  // Fresh database starts with 0 demo products, 5 categories, and 3 vouchers
+  const emptyProds = await reqJson('/api/products');
+  assert.equal(emptyProds.status, 200);
+  assert.equal(emptyProds.data.products.length, 0);
+
+  const cats = await reqJson('/api/categories');
+  assert.equal(cats.status, 200);
+  assert.equal(cats.data.categories.length, 5);
+
+  const vouchers = await reqJson('/api/vouchers');
+  assert.equal(vouchers.status, 200);
+  assert.equal(vouchers.data.vouchers.length, 3);
 
   // Legacy /admin and /admin.html return 404
   const oldAdmin = await reqJson('/admin');
@@ -203,7 +227,9 @@ test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides 
 
   // Custom ADMIN_PATH instance test
   const customDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-custom-admin-'));
-  const customApp = createApp(path.join(customDir, 'custom.sqlite'), { adminPath: '/rieng-tu-9988' });
+  const customApp = await createApp(path.join(customDir, 'custom.sqlite'), {
+    adminPath: '/rieng-tu-9988'
+  });
   const customServer = http.createServer(customApp);
   await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
   const customPort = customServer.address().port;
@@ -215,7 +241,6 @@ test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides 
     const customHtml = await customRes.text();
     assert.match(customHtml, /NHOK JIN ADMIN/);
 
-    // Default path does NOT expose admin on custom-path instance
     const defaultOnCustom = await fetch(`http://127.0.0.1:${customPort}/nj-portal-quan-tri`, {
       headers: { Cookie: humanCookie }
     });
@@ -228,36 +253,135 @@ test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides 
   }
 });
 
-test('1. Categories and catalog filtering/sorting', async () => {
-  const cats = await reqJson('/api/categories');
-  assert.equal(cats.status, 200);
-  assert.equal(cats.data.categories.length, 5);
+test('1. Admin auth guard, login session, and persistent DB media upload', async () => {
+  const unauth = await reqJson('/api/admin/stats');
+  assert.equal(unauth.status, 401);
 
+  const badLogin = await reqJson('/api/admin/login', {
+    method: 'POST',
+    body: { username: 'admin', password: 'wrong-password' }
+  });
+  assert.equal(badLogin.status, 401);
+
+  const goodLogin = await reqJson('/api/admin/login', {
+    method: 'POST',
+    body: { username: 'admin', password: 'admin123' }
+  });
+  assert.equal(goodLogin.status, 200);
+  assert.equal(goodLogin.data.admin.username, 'admin');
+  assert.equal(goodLogin.data.storage, 'local');
+
+  const setCookie = goodLogin.headers.get('set-cookie');
+  assert.ok(setCookie && setCookie.includes('nj_admin_session='));
+  adminCookie = setCookie.split(';')[0];
+
+  const me = await reqJson('/api/admin/me', { cookie: adminCookie });
+  assert.equal(me.status, 200);
+  assert.equal(me.data.admin.username, 'admin');
+  assert.equal(me.data.storage, 'local');
+
+  // Fresh admin stats has 0 orders and 0 revenue
+  const emptyStats = await reqJson('/api/admin/stats?days=7', { cookie: adminCookie });
+  assert.equal(emptyStats.status, 200);
+  assert.equal(emptyStats.data.storage, 'local');
+  assert.equal(emptyStats.data.summary.totalOrders, 0);
+  assert.equal(emptyStats.data.summary.deliveredRevenue, 0);
+
+  // Multipart upload stores PNG in media_assets table and serves with immutable cache
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64'
+  );
+  const form = new FormData();
+  form.append('image', new Blob([pngBytes], { type: 'image/png' }), 'sample.png');
+
+  const uploadRes = await fetch(`${baseUrl}/api/admin/upload`, {
+    method: 'POST',
+    headers: { Cookie: combinedCookies(adminCookie) },
+    body: form
+  });
+  assert.equal(uploadRes.status, 200);
+  const uploadData = await uploadRes.json();
+  assert.match(uploadData.image_url, /^\/uploads\/img-.*\.png$/);
+
+  const mediaGet = await fetch(`${baseUrl}${uploadData.image_url}`);
+  assert.equal(mediaGet.status, 200);
+  assert.equal(mediaGet.headers.get('content-type'), 'image/png');
+  assert.match(mediaGet.headers.get('cache-control') || '', /immutable/);
+  const mediaBuf = Buffer.from(await mediaGet.arrayBuffer());
+  assert.deepEqual(mediaBuf, pngBytes);
+
+  // Create owner's own real products
+  const p1Res = await reqJson('/api/admin/products', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: {
+      sku: 'NJ-AT-001',
+      name: 'Tai nghe Bluetooth Pro X',
+      category_id: 1,
+      original_price: 1490000,
+      sale_price: 890000,
+      stock: 20,
+      warranty_months: 12,
+      short_desc: 'Chống ồn chủ động, pin 32 giờ.',
+      specs: 'Bluetooth: 5.3\nPin: 32 giờ',
+      image_url: uploadData.image_url,
+      is_flash_sale: true,
+      is_featured: true,
+      is_active: true
+    }
+  });
+  assert.equal(p1Res.status, 201);
+  earbudsProd = p1Res.data.product;
+
+  const p2Res = await reqJson('/api/admin/products', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: {
+      sku: 'NJ-PK-004',
+      name: 'Củ sạc nhanh GaN 100W',
+      category_id: 2,
+      original_price: 950000,
+      sale_price: 590000,
+      stock: 15,
+      warranty_months: 18,
+      short_desc: 'Sạc nhanh 4 cổng USB-C + USB-A.',
+      specs: 'Công suất: 100W\nCổng: 3x USB-C, 1x USB-A',
+      image_url: '/images/logo.jpg',
+      is_flash_sale: false,
+      is_featured: true,
+      is_active: true
+    }
+  });
+  assert.equal(p2Res.status, 201);
+  ganChargerProd = p2Res.data.product;
+});
+
+test('2. Categories and catalog filtering/sorting on owner products', async () => {
   const allProds = await reqJson('/api/products');
   assert.equal(allProds.status, 200);
-  assert.equal(allProds.data.products.length, 10);
+  assert.equal(allProds.data.products.length, 2);
 
   const flashProds = await reqJson('/api/products?flash_sale=1');
   assert.equal(flashProds.status, 200);
-  assert.ok(flashProds.data.products.length >= 4);
-  assert.ok(flashProds.data.products.every((p) => p.is_flash_sale === true));
+  assert.equal(flashProds.data.products.length, 1);
+  assert.equal(flashProds.data.products[0].sku, 'NJ-AT-001');
 
   const sortedAsc = await reqJson('/api/products?sort=price_asc');
-  for (let i = 1; i < sortedAsc.data.products.length; i++) {
-    assert.ok(sortedAsc.data.products[i].sale_price >= sortedAsc.data.products[i - 1].sale_price);
-  }
+  assert.equal(sortedAsc.data.products[0].sku, 'NJ-PK-004');
+  assert.equal(sortedAsc.data.products[1].sku, 'NJ-AT-001');
 
   const searchRes = await reqJson('/api/products?search=GaN');
   assert.equal(searchRes.status, 200);
-  assert.ok(searchRes.data.products.some((p) => p.sku === 'NJ-PK-004'));
+  assert.equal(searchRes.data.products.length, 1);
+  assert.equal(searchRes.data.products[0].sku, 'NJ-PK-004');
 
-  const detail = await reqJson('/api/products/tai-nghe-bluetooth-nhok-jin-pro-x-anc');
+  const detail = await reqJson(`/api/products/${earbudsProd.slug}`);
   assert.equal(detail.status, 200);
-  assert.ok(Array.isArray(detail.data.product.specs));
-  assert.ok(detail.data.product.specs.length >= 4);
+  assert.equal(detail.data.product.specs.length, 2);
 });
 
-test('2. Voucher validation rules', async () => {
+test('3. Voucher validation rules', async () => {
   const valid = await reqJson('/api/vouchers/validate', {
     method: 'POST',
     body: { code: 'nhokjin10', subtotal: 890000 }
@@ -280,10 +404,8 @@ test('2. Voucher validation rules', async () => {
   assert.equal(invalid.status, 404);
 });
 
-test('3. COD order creation, stock enforcement, and tracking', async () => {
-  const prodsRes = await reqJson('/api/products');
-  const earbuds = prodsRes.data.products.find((p) => p.sku === 'NJ-AT-001');
-  const initialStock = earbuds.stock;
+test('4. COD order creation, stock enforcement, and tracking', async () => {
+  const initialStock = earbudsProd.stock;
 
   const badPhone = await reqJson('/api/orders', {
     method: 'POST',
@@ -291,7 +413,7 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
       customer_name: 'Khách Test',
       customer_phone: '123',
       shipping_address: '123 Đường Lê Lợi, Quận 1, TP.HCM',
-      items: [{ product_id: earbuds.id, quantity: 1 }]
+      items: [{ product_id: earbudsProd.id, quantity: 1 }]
     }
   });
   assert.equal(badPhone.status, 400);
@@ -305,21 +427,21 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
       shipping_address: '250 Võ Văn Ngân, Thủ Đức, TP.HCM',
       note: 'Giao giờ hành chính',
       voucher_code: 'NHOKJIN10',
-      items: [{ product_id: earbuds.id, quantity: 2 }]
+      items: [{ product_id: earbudsProd.id, quantity: 2 }]
     }
   });
   assert.equal(created.status, 201);
   const ord = created.data.order;
   assert.match(ord.order_code, /^NJ-\d{8}-[A-Z0-9]{4}$/);
   assert.equal(ord.customer_phone, '0918223344');
-  assert.equal(ord.subtotal, earbuds.sale_price * 2);
+  assert.equal(ord.subtotal, earbudsProd.sale_price * 2);
   assert.equal(ord.discount_amount, 150000);
   assert.equal(ord.shipping_fee, 0);
-  assert.equal(ord.total_amount, earbuds.sale_price * 2 - 150000);
+  assert.equal(ord.total_amount, earbudsProd.sale_price * 2 - 150000);
   assert.equal(ord.payment_method, 'COD');
   assert.equal(ord.status, 'pending');
 
-  const afterProd = await reqJson(`/api/products/${earbuds.id}`);
+  const afterProd = await reqJson(`/api/products/${earbudsProd.id}`);
   assert.equal(afterProd.data.product.stock, initialStock - 2);
 
   const overStock = await reqJson('/api/orders', {
@@ -328,7 +450,7 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
       customer_name: 'Khách Over',
       customer_phone: '0918223344',
       shipping_address: '123 Nguyễn Huệ, Quận 1, TP.HCM',
-      items: [{ product_id: earbuds.id, quantity: 50 }]
+      items: [{ product_id: earbudsProd.id, quantity: 50 }]
     }
   });
   assert.equal(overStock.status, 400);
@@ -346,52 +468,7 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
   assert.equal(tooShort.status, 400);
 });
 
-test('4. Admin auth guard and login session', async () => {
-  const unauth = await reqJson('/api/admin/stats');
-  assert.equal(unauth.status, 401);
-
-  const badLogin = await reqJson('/api/admin/login', {
-    method: 'POST',
-    body: { username: 'admin', password: 'wrong-password' }
-  });
-  assert.equal(badLogin.status, 401);
-
-  const goodLogin = await reqJson('/api/admin/login', {
-    method: 'POST',
-    body: { username: 'admin', password: 'admin123' }
-  });
-  assert.equal(goodLogin.status, 200);
-  assert.equal(goodLogin.data.admin.username, 'admin');
-
-  const setCookie = goodLogin.headers.get('set-cookie');
-  assert.ok(setCookie && setCookie.includes('nj_admin_session='));
-  adminCookie = setCookie.split(';')[0];
-
-  const me = await reqJson('/api/admin/me', { cookie: adminCookie });
-  assert.equal(me.status, 200);
-  assert.equal(me.data.admin.username, 'admin');
-});
-
-test('5. Admin product upload, CRUD, and safe delete preserving historical order items', async () => {
-  const pngBytes = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    'base64'
-  );
-  const form = new FormData();
-  form.append('image', new Blob([pngBytes], { type: 'image/png' }), 'sample.png');
-
-  const uploadRes = await fetch(`${baseUrl}/api/admin/upload`, {
-    method: 'POST',
-    headers: { Cookie: combinedCookies(adminCookie) },
-    body: form
-  });
-  assert.equal(uploadRes.status, 200);
-  const uploadData = await uploadRes.json();
-  assert.match(uploadData.image_url, /^\/uploads\/prod-.*\.png$/);
-
-  const staticCheck = await fetch(`${baseUrl}${uploadData.image_url}`);
-  assert.equal(staticCheck.status, 200);
-
+test('5. Admin product CRUD and safe delete preserving historical order items', async () => {
   const createdProd = await reqJson('/api/admin/products', {
     method: 'POST',
     cookie: adminCookie,
@@ -404,7 +481,7 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
       warranty_months: 12,
       short_desc: 'Pin 5000mAh chạy liên tục 12 giờ.',
       specs: 'Pin: 5000mAh\nCổng sạc: USB-C',
-      image_url: uploadData.image_url,
+      image_url: '/images/logo.jpg',
       is_flash_sale: true,
       is_featured: true,
       is_active: true
@@ -447,11 +524,26 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
 
   const trackAfterDelete = await reqJson(`/api/orders/track?q=${encodeURIComponent(orderCode)}`);
   assert.equal(trackAfterDelete.status, 200);
-  assert.equal(trackAfterDelete.data.orders[0].items[0].product_name, 'Quạt tích điện Mini Nhok Jin Turbo');
+  assert.equal(
+    trackAfterDelete.data.orders[0].items[0].product_name,
+    'Quạt tích điện Mini Nhok Jin Turbo'
+  );
   assert.equal(trackAfterDelete.data.orders[0].items[0].product_id, null);
 });
 
 test('6. Admin stats, order status transitions, stock restore, and deletion', async () => {
+  // Create one more order on earbudsProd so we have two pending orders to test delivered & cancel/delete
+  const secondOrd = await reqJson('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Lê Bảo Ngọc',
+      customer_phone: '0908776655',
+      shipping_address: '42 Hai Bà Trưng, Quận 1, TP.HCM',
+      items: [{ product_id: ganChargerProd.id, quantity: 2 }]
+    }
+  });
+  assert.equal(secondOrd.status, 201);
+
   const beforeStats = await reqJson('/api/admin/stats?days=7', { cookie: adminCookie });
   assert.equal(beforeStats.status, 200);
   assert.equal(beforeStats.data.revenueByDay.length, 7);
@@ -460,7 +552,7 @@ test('6. Admin stats, order status transitions, stock restore, and deletion', as
   const ordersRes = await reqJson('/api/admin/orders?status=pending', { cookie: adminCookie });
   assert.equal(ordersRes.status, 200);
   assert.ok(ordersRes.data.orders.length >= 2);
-  const targetOrder = ordersRes.data.orders[0];
+  const targetOrder = ordersRes.data.orders.find((o) => o.id === secondOrd.data.order.id);
 
   const markDelivered = await reqJson(`/api/admin/orders/${targetOrder.id}`, {
     method: 'PUT',
@@ -475,24 +567,25 @@ test('6. Admin stats, order status transitions, stock restore, and deletion', as
     prevDeliveredRev + markDelivered.data.order.total_amount
   );
 
-  const pendingOrder = ordersRes.data.orders[1];
-  const itemPid = pendingOrder.items.find((i) => i.product_id)?.product_id;
-  if (itemPid) {
-    const qty = pendingOrder.items.find((i) => i.product_id === itemPid).quantity;
-    const stockBeforeCancel = (await reqJson(`/api/products/${itemPid}`)).data.product.stock;
+  // Cancel the earbuds pending order -> stock restores
+  const pendingEarbudsOrd = ordersRes.data.orders.find(
+    (o) => o.id !== targetOrder.id && o.items.some((i) => i.product_id === earbudsProd.id)
+  );
+  assert.ok(pendingEarbudsOrd);
+  const qty = pendingEarbudsOrd.items.find((i) => i.product_id === earbudsProd.id).quantity;
+  const stockBeforeCancel = (await reqJson(`/api/products/${earbudsProd.id}`)).data.product.stock;
 
-    const cancelRes = await reqJson(`/api/admin/orders/${pendingOrder.id}`, {
-      method: 'PUT',
-      cookie: adminCookie,
-      body: { status: 'cancelled' }
-    });
-    assert.equal(cancelRes.status, 200);
+  const cancelRes = await reqJson(`/api/admin/orders/${pendingEarbudsOrd.id}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: { status: 'cancelled' }
+  });
+  assert.equal(cancelRes.status, 200);
 
-    const stockAfterCancel = (await reqJson(`/api/products/${itemPid}`)).data.product.stock;
-    assert.equal(stockAfterCancel, stockBeforeCancel + qty);
-  }
+  const stockAfterCancel = (await reqJson(`/api/products/${earbudsProd.id}`)).data.product.stock;
+  assert.equal(stockAfterCancel, stockBeforeCancel + qty);
 
-  const delRes = await reqJson(`/api/admin/orders/${pendingOrder.id}`, {
+  const delRes = await reqJson(`/api/admin/orders/${pendingEarbudsOrd.id}`, {
     method: 'DELETE',
     cookie: adminCookie
   });
@@ -536,7 +629,6 @@ test('7. Admin password change enforces new credentials', async () => {
 });
 
 test('8. Dual PWA manifests, service worker, offline page, and secret admin manifest isolation', async () => {
-  // Shopper manifest & icons
   const shopManifest = await reqJson('/manifest-shop.json', { useHuman: false });
   assert.equal(shopManifest.status, 200);
   assert.match(shopManifest.headers.get('content-type') || '', /application\/manifest\+json/);
@@ -547,7 +639,6 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
     assert.equal(res.status, 200);
   }
 
-  // Service worker & offline page
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
@@ -557,11 +648,9 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   assert.equal(offlineRes.status, 200);
   assert.match(offlineRes.data, /Không có kết nối mạng/);
 
-  // Legacy /admin/manifest.json blocked
   const legacyManifest = await reqJson('/admin/manifest.json', { useHuman: false });
   assert.equal(legacyManifest.status, 404);
 
-  // Default private admin manifest & rendered HTML link
   const adminManifest = await reqJson('/nj-portal-quan-tri/manifest.json', { useHuman: false });
   assert.equal(adminManifest.status, 200);
   assert.match(adminManifest.headers.get('content-type') || '', /application\/manifest\+json/);
@@ -578,20 +667,25 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   assert.match(adminHtmlRes.data, /href="\/nj-portal-quan-tri\/manifest\.json"/);
   assert.equal(adminHtmlRes.data.includes('__ADMIN_MANIFEST_URL__'), false);
 
-  // Custom ADMIN_PATH instance isolates manifest cleanly
   const customDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-pwa-custom-'));
-  const customApp = createApp(path.join(customDir, 'custom.sqlite'), { adminPath: '/rieng-tu-9988' });
+  const customApp = await createApp(path.join(customDir, 'custom.sqlite'), {
+    adminPath: '/rieng-tu-9988'
+  });
   const customServer = http.createServer(customApp);
   await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
   const customPort = customServer.address().port;
   try {
-    const customManifestRes = await fetch(`http://127.0.0.1:${customPort}/rieng-tu-9988/manifest.json`);
+    const customManifestRes = await fetch(
+      `http://127.0.0.1:${customPort}/rieng-tu-9988/manifest.json`
+    );
     assert.equal(customManifestRes.status, 200);
     const customManifest = await customManifestRes.json();
     assert.equal(customManifest.start_url, '/rieng-tu-9988');
     assert.equal(customManifest.short_name, 'NJ Admin');
 
-    const oldDefaultManifest = await fetch(`http://127.0.0.1:${customPort}/nj-portal-quan-tri/manifest.json`);
+    const oldDefaultManifest = await fetch(
+      `http://127.0.0.1:${customPort}/nj-portal-quan-tri/manifest.json`
+    );
     assert.equal(oldDefaultManifest.status, 404);
   } finally {
     await new Promise((resolve) => customServer.close(resolve));
@@ -599,4 +693,3 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
     fs.rmSync(customDir, { recursive: true, force: true });
   }
 });
-

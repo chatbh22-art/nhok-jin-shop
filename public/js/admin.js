@@ -36,6 +36,19 @@ function updatePendingOrdersBadge(pendingCount) {
   badge.classList.toggle('is-visible', count > 0);
 }
 
+function renderStorageStatus(storageMode) {
+  const isTurso = storageMode === 'turso';
+  const label = isTurso ? '☁️ Turso Cloud · Lưu vĩnh viễn' : '💾 SQLite cục bộ · Dữ liệu tạm';
+  const cls = `storage-pill ${isTurso ? 'storage-pill-turso' : 'storage-pill-local'}`;
+  ['storageStatusPill', 'statsStoragePill'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.textContent = label;
+      el.className = cls;
+    }
+  });
+}
+
 function showLoginView() {
   document.getElementById('adminLoginView').style.display = 'flex';
   document.getElementById('adminAppView').style.display = 'none';
@@ -106,6 +119,7 @@ async function loadStats() {
   try {
     const data = await apiFetch(`/api/admin/stats?days=${state.statsDays}`);
     state.statsData = data;
+    if (data.storage) renderStorageStatus(data.storage);
     updatePendingOrdersBadge(data.summary?.statusCounts?.pending || 0);
     renderKpis(data.summary);
     renderRevenueChart(data.revenueByDay || []);
@@ -381,7 +395,7 @@ function openProductFormModal(product = null) {
   document.getElementById('prodSpecs').value = product
     ? (product.specs || []).map((s) => `${s.label}: ${s.value}`).join('\n')
     : '';
-  const imgUrl = product ? product.image_url : '/images/products/tai-nghe-pro-x.jpg';
+  const imgUrl = product ? product.image_url : '/images/logo.jpg';
   document.getElementById('prodImageUrl').value = imgUrl;
   document.getElementById('prodImagePreview').src = imgUrl;
   document.getElementById('productImageFile').value = '';
@@ -400,10 +414,49 @@ function closeProductFormModal() {
   backdrop.setAttribute('aria-hidden', 'true');
 }
 
+async function compressImageForUpload(file) {
+  if (!file || file.type === 'image/gif' || file.size <= 350 * 1024) {
+    return file;
+  }
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = dataUrl;
+    });
+    const maxDim = 1000;
+    let w = img.width || maxDim;
+    let h = img.height || maxDim;
+    if (w > maxDim || h > maxDim) {
+      const ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.max(1, Math.round(w * ratio));
+      h = Math.max(1, Math.round(h * ratio));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
 async function handleImageUpload(file) {
   if (!file) return;
+  const prepared = await compressImageForUpload(file);
   const formData = new FormData();
-  formData.append('image', file);
+  formData.append('image', prepared, prepared.name || 'photo.jpg');
   try {
     const res = await apiFetch('/api/admin/upload', {
       method: 'POST',
@@ -720,6 +773,7 @@ function bindAdminEvents() {
       });
       document.getElementById('loginForm').reset();
       showAppView(res.admin);
+      if (res.storage) renderStorageStatus(res.storage);
       await loadCategories();
       switchTab('stats');
       showToast('Đăng nhập quản trị thành công!', 'success');
@@ -945,6 +999,7 @@ async function initAdminPortal() {
     const sess = await apiFetch('/api/admin/session');
     if (sess.authenticated && sess.admin) {
       showAppView(sess.admin);
+      if (sess.storage) renderStorageStatus(sess.storage);
       await loadCategories();
       switchTab('stats');
     } else {
