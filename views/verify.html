@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Xác minh bảo mật — Nhok Jin Shop</title>
+  <meta name="description" content="Xác minh bảo mật chống truy cập tự động trước khi vào Nhok Jin Shop.">
+  <link rel="icon" type="image/png" href="/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/verify.css">
+</head>
+<body class="verify-body">
+  <main class="verify-shell">
+    <section class="verify-card" aria-labelledby="verifyHeading">
+      <div class="verify-brand">
+        <div class="verify-logo-wrap">
+          <img src="/images/logo.jpg" alt="Logo Nhok Jin Shop">
+        </div>
+        <div>
+          <span class="verify-brand-name">NHOK JIN SHOP</span>
+          <span class="verify-brand-sub">Cổng kiểm tra an toàn</span>
+        </div>
+      </div>
+
+      <h1 class="verify-title" id="verifyHeading">Xác minh bảo mật</h1>
+      <p class="verify-subtitle">
+        Vui lòng hoàn tất bước xác minh nhanh để đảm bảo bạn không phải là bot tự động trước khi truy cập cửa hàng.
+      </p>
+
+      <!-- Honeypot chống bot điền tự động -->
+      <input
+        type="text"
+        id="hpWebsite"
+        name="website"
+        class="hp-field"
+        autocomplete="off"
+        tabindex="-1"
+        aria-hidden="true"
+      >
+
+      <!-- Chế độ 1: Thanh trượt bảo mật -->
+      <div id="sliderModeBox" class="verify-widget">
+        <div class="slider-header">
+          <span id="sliderPromptText">Kéo thanh trượt vào ô mục tiêu</span>
+          <button type="button" class="btn-link" id="refreshSliderBtn" title="Tải vị trí mục tiêu mới">↻ Đổi vị trí</button>
+        </div>
+
+        <div class="slider-track" id="sliderTrack" aria-label="Thanh trượt xác minh">
+          <div class="slider-fill" id="sliderFill"></div>
+          <div class="slider-target-zone" id="sliderTargetZone" aria-hidden="true"></div>
+          <span class="slider-hint-text" id="sliderHintText">Kéo →</span>
+          <div
+            class="slider-handle"
+            id="sliderHandle"
+            role="slider"
+            tabindex="0"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-label="Kéo để xác minh không phải robot"
+          >
+            →
+          </div>
+        </div>
+      </div>
+
+      <!-- Chế độ 2: Phép tính xác minh (Hỗ trợ truy cập & bàn phím) -->
+      <div id="mathModeBox" class="verify-widget" style="display:none;">
+        <div class="slider-header">
+          <span>Nhập kết quả phép tính bên dưới</span>
+          <button type="button" class="btn-link" id="refreshMathBtn">↻ Đổi phép tính</button>
+        </div>
+
+        <form id="mathVerifyForm" class="math-form">
+          <div class="math-svg-box" id="mathSvgHolder" aria-live="polite"></div>
+          <div class="math-input-row">
+            <label for="mathAnswerInput" class="sr-only">Kết quả phép tính</label>
+            <input
+              type="number"
+              class="input verify-input"
+              id="mathAnswerInput"
+              placeholder="Nhập đáp án..."
+              inputmode="numeric"
+              required
+            >
+            <button type="submit" class="btn btn-promo" id="mathSubmitBtn">Xác nhận</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="verifyStatusBox" class="verify-status" style="display:none;" role="status" aria-live="polite"></div>
+
+      <div class="verify-footer">
+        <button type="button" class="btn btn-silver btn-sm" id="toggleModeBtn">Dùng xác minh phép tính</button>
+        <span class="verify-shield">🛡️ Bảo vệ phiên 12 giờ</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/verify.js"></script>
+</body>
+</html>

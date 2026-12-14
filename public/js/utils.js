@@ -64,6 +64,10 @@ export async function apiFetch(url, options = {}) {
   const data = contentType.includes('application/json') ? await res.json() : null;
 
   if (!res.ok) {
+    if (res.status === 403 && data && data.require_verification && typeof window !== 'undefined') {
+      const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.replace(`/verify?next=${nextUrl}`);
+    }
     const err = new Error((data && data.error) || `Lỗi máy chủ (${res.status})`);
     err.status = res.status;
     err.data = data;

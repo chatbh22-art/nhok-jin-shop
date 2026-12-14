@@ -12,24 +12,39 @@ let tmpDir;
 let app;
 let server;
 let baseUrl;
+let humanCookie = '';
 let adminCookie = '';
 
-async function reqJson(urlPath, { method = 'GET', body, cookie } = {}) {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function combinedCookies(extra) {
+  return [humanCookie, extra].filter(Boolean).join('; ');
+}
+
+async function reqJson(urlPath, { method = 'GET', body, cookie, useHuman = true } = {}) {
   const headers = {};
   let payload;
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  if (cookie) {
-    headers.Cookie = cookie;
+  const cookieHeader = useHuman ? combinedCookies(cookie) : cookie;
+  if (cookieHeader) {
+    headers.Cookie = cookieHeader;
   }
   const res = await fetch(`${baseUrl}${urlPath}`, {
     method,
     headers,
-    body: payload
+    body: payload,
+    redirect: 'manual'
   });
-  const data = await res.json();
+  const text = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
   return { status: res.status, headers: res.headers, data };
 }
 
@@ -56,13 +71,164 @@ test.after(async () => {
   }
 });
 
-test('1. Health, categories, and catalog filtering/sorting', async () => {
-  const health = await reqJson('/api/health');
+test('0. Anti-bot gate enforces verification, rejects bots/tampering, and hides /admin', async () => {
+  // Health endpoint remains open for Render
+  const health = await reqJson('/api/health', { useHuman: false });
   assert.equal(health.status, 200);
   assert.equal(health.data.status, 'ok');
   assert.equal(health.data.db, 'connected');
   assert.match(health.data.node, /^v22\./);
 
+  // Unverified visitor redirected to /verify
+  const unverifiedPage = await reqJson('/', { useHuman: false });
+  assert.equal(unverifiedPage.status, 302);
+  assert.equal(unverifiedPage.headers.get('location'), '/verify?next=%2F');
+
+  const verifyPage = await reqJson('/verify', { useHuman: false });
+  assert.equal(verifyPage.status, 200);
+  assert.match(verifyPage.data, /Xác minh bảo mật/);
+
+  // Unverified API request blocked with 403
+  const blockedApi = await reqJson('/api/products', { useHuman: false });
+  assert.equal(blockedApi.status, 403);
+  assert.equal(blockedApi.data.require_verification, true);
+
+  // Tampered cookie rejected
+  const tamperedRes = await reqJson('/api/products', {
+    useHuman: false,
+    cookie: 'nj_human_verified=9999999999999.0000000000000000000000000000000000000000000000000000000000000000'
+  });
+  assert.equal(tamperedRes.status, 403);
+
+  // Honeypot filled rejected
+  const ch1 = await reqJson('/api/bot-guard/challenge', { useHuman: false });
+  assert.equal(ch1.status, 200);
+  await sleep(380);
+  const hpRes = await reqJson('/api/bot-guard/verify', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      challengeId: ch1.data.challengeId,
+      website: 'http://spam.bot',
+      mode: 'slider',
+      position: ch1.data.targetPercent,
+      trace: [0, 20, 45, ch1.data.targetPercent]
+    }
+  });
+  assert.equal(hpRes.status, 400);
+
+  // Too fast submission rejected & single-use consumed
+  const ch2 = await reqJson('/api/bot-guard/challenge', { useHuman: false });
+  const fastRes = await reqJson('/api/bot-guard/verify', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      challengeId: ch2.data.challengeId,
+      mode: 'slider',
+      position: ch2.data.targetPercent,
+      trace: [0, 25, 50, ch2.data.targetPercent]
+    }
+  });
+  assert.equal(fastRes.status, 400);
+
+  // Wrong slider position rejected & challenge consumed
+  const ch3 = await reqJson('/api/bot-guard/challenge', { useHuman: false });
+  await sleep(380);
+  const wrongPos = await reqJson('/api/bot-guard/verify', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      challengeId: ch3.data.challengeId,
+      mode: 'slider',
+      position: 10,
+      trace: [0, 4, 8, 10]
+    }
+  });
+  assert.equal(wrongPos.status, 400);
+
+  // Replay of consumed challenge rejected
+  const replayRes = await reqJson('/api/bot-guard/verify', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      challengeId: ch3.data.challengeId,
+      mode: 'slider',
+      position: ch3.data.targetPercent,
+      trace: [0, 25, 50, ch3.data.targetPercent]
+    }
+  });
+  assert.equal(replayRes.status, 400);
+
+  // Valid slider verification succeeds and issues signed cookie
+  const ch4 = await reqJson('/api/bot-guard/challenge', { useHuman: false });
+  await sleep(380);
+  const passRes = await reqJson('/api/bot-guard/verify', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      challengeId: ch4.data.challengeId,
+      mode: 'slider',
+      position: ch4.data.targetPercent,
+      trace: [0, 18, 42, ch4.data.targetPercent],
+      next: '/'
+    }
+  });
+  assert.equal(passRes.status, 200);
+  assert.equal(passRes.data.ok, true);
+  assert.equal(passRes.data.redirect, '/');
+
+  const rawHumanCookie = passRes.headers.get('set-cookie');
+  assert.ok(rawHumanCookie && rawHumanCookie.includes('nj_human_verified='));
+  assert.ok(rawHumanCookie.includes('HttpOnly'));
+  humanCookie = rawHumanCookie.split(';')[0];
+
+  // Storefront loads cleanly without any /admin links
+  const homeRes = await reqJson('/');
+  assert.equal(homeRes.status, 200);
+  assert.match(homeRes.data, /NHOK JIN SHOP/);
+  assert.equal(homeRes.data.includes('/admin'), false);
+  assert.equal(homeRes.data.includes('Quản trị'), false);
+
+  // Legacy /admin and /admin.html return 404
+  const oldAdmin = await reqJson('/admin');
+  assert.equal(oldAdmin.status, 404);
+  const oldAdminHtml = await reqJson('/admin.html');
+  assert.equal(oldAdminHtml.status, 404);
+
+  // Private admin path serves clean login view without default password leak
+  const privateAdmin = await reqJson('/nj-portal-quan-tri');
+  assert.equal(privateAdmin.status, 200);
+  assert.match(privateAdmin.data, /NHOK JIN ADMIN/);
+  assert.equal(privateAdmin.data.includes('admin123'), false);
+
+  // Custom ADMIN_PATH instance test
+  const customDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-custom-admin-'));
+  const customApp = createApp(path.join(customDir, 'custom.sqlite'), { adminPath: '/rieng-tu-9988' });
+  const customServer = http.createServer(customApp);
+  await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
+  const customPort = customServer.address().port;
+  try {
+    const customRes = await fetch(`http://127.0.0.1:${customPort}/rieng-tu-9988`, {
+      headers: { Cookie: humanCookie }
+    });
+    assert.equal(customRes.status, 200);
+    const customHtml = await customRes.text();
+    assert.match(customHtml, /NHOK JIN ADMIN/);
+
+    // Default path does NOT expose admin on custom-path instance
+    const defaultOnCustom = await fetch(`http://127.0.0.1:${customPort}/nj-portal-quan-tri`, {
+      headers: { Cookie: humanCookie }
+    });
+    const defaultHtml = await defaultOnCustom.text();
+    assert.equal(defaultHtml.includes('NHOK JIN ADMIN'), false);
+  } finally {
+    await new Promise((resolve) => customServer.close(resolve));
+    customApp.locals.close();
+    fs.rmSync(customDir, { recursive: true, force: true });
+  }
+});
+
+test('1. Categories and catalog filtering/sorting', async () => {
   const cats = await reqJson('/api/categories');
   assert.equal(cats.status, 200);
   assert.equal(cats.data.categories.length, 5);
@@ -119,7 +285,6 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
   const earbuds = prodsRes.data.products.find((p) => p.sku === 'NJ-AT-001');
   const initialStock = earbuds.stock;
 
-  // Reject bad phone
   const badPhone = await reqJson('/api/orders', {
     method: 'POST',
     body: {
@@ -131,7 +296,6 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
   });
   assert.equal(badPhone.status, 400);
 
-  // Valid COD order with voucher
   const created = await reqJson('/api/orders', {
     method: 'POST',
     body: {
@@ -149,17 +313,15 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
   assert.match(ord.order_code, /^NJ-\d{8}-[A-Z0-9]{4}$/);
   assert.equal(ord.customer_phone, '0918223344');
   assert.equal(ord.subtotal, earbuds.sale_price * 2);
-  assert.equal(ord.discount_amount, 150000); // capped at max_discount
+  assert.equal(ord.discount_amount, 150000);
   assert.equal(ord.shipping_fee, 0);
   assert.equal(ord.total_amount, earbuds.sale_price * 2 - 150000);
   assert.equal(ord.payment_method, 'COD');
   assert.equal(ord.status, 'pending');
 
-  // Verify stock decremented
   const afterProd = await reqJson(`/api/products/${earbuds.id}`);
   assert.equal(afterProd.data.product.stock, initialStock - 2);
 
-  // Reject exceeding stock
   const overStock = await reqJson('/api/orders', {
     method: 'POST',
     body: {
@@ -171,7 +333,6 @@ test('3. COD order creation, stock enforcement, and tracking', async () => {
   });
   assert.equal(overStock.status, 400);
 
-  // Track by order_code and phone
   const byCode = await reqJson(`/api/orders/track?q=${encodeURIComponent(ord.order_code)}`);
   assert.equal(byCode.status, 200);
   assert.equal(byCode.data.orders.length, 1);
@@ -212,7 +373,6 @@ test('4. Admin auth guard and login session', async () => {
 });
 
 test('5. Admin product upload, CRUD, and safe delete preserving historical order items', async () => {
-  // Multipart upload test (1x1 PNG)
   const pngBytes = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     'base64'
@@ -222,18 +382,16 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
 
   const uploadRes = await fetch(`${baseUrl}/api/admin/upload`, {
     method: 'POST',
-    headers: { Cookie: adminCookie },
+    headers: { Cookie: combinedCookies(adminCookie) },
     body: form
   });
   assert.equal(uploadRes.status, 200);
   const uploadData = await uploadRes.json();
   assert.match(uploadData.image_url, /^\/uploads\/prod-.*\.png$/);
 
-  // Verify uploaded static file is served
   const staticCheck = await fetch(`${baseUrl}${uploadData.image_url}`);
   assert.equal(staticCheck.status, 200);
 
-  // Create product
   const createdProd = await reqJson('/api/admin/products', {
     method: 'POST',
     cookie: adminCookie,
@@ -257,7 +415,6 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
   assert.equal(prod.discount_percent, 29);
   assert.equal(prod.specs.length, 2);
 
-  // Update product
   const updatedProd = await reqJson(`/api/admin/products/${prod.id}`, {
     method: 'PUT',
     cookie: adminCookie,
@@ -270,7 +427,6 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
   assert.equal(updatedProd.data.product.sale_price, 350000);
   assert.equal(updatedProd.data.product.stock, 12);
 
-  // Create an order with this product, then delete the product
   const ordRes = await reqJson('/api/orders', {
     method: 'POST',
     body: {
@@ -289,7 +445,6 @@ test('5. Admin product upload, CRUD, and safe delete preserving historical order
   });
   assert.equal(delProd.status, 200);
 
-  // Historical order still retains snapshot item details
   const trackAfterDelete = await reqJson(`/api/orders/track?q=${encodeURIComponent(orderCode)}`);
   assert.equal(trackAfterDelete.status, 200);
   assert.equal(trackAfterDelete.data.orders[0].items[0].product_name, 'Quạt tích điện Mini Nhok Jin Turbo');
@@ -307,7 +462,6 @@ test('6. Admin stats, order status transitions, stock restore, and deletion', as
   assert.ok(ordersRes.data.orders.length >= 2);
   const targetOrder = ordersRes.data.orders[0];
 
-  // Mark delivered -> revenue must rise
   const markDelivered = await reqJson(`/api/admin/orders/${targetOrder.id}`, {
     method: 'PUT',
     cookie: adminCookie,
@@ -321,7 +475,6 @@ test('6. Admin stats, order status transitions, stock restore, and deletion', as
     prevDeliveredRev + markDelivered.data.order.total_amount
   );
 
-  // Cancel another order -> stock must be restored
   const pendingOrder = ordersRes.data.orders[1];
   const itemPid = pendingOrder.items.find((i) => i.product_id)?.product_id;
   if (itemPid) {
@@ -339,7 +492,6 @@ test('6. Admin stats, order status transitions, stock restore, and deletion', as
     assert.equal(stockAfterCancel, stockBeforeCancel + qty);
   }
 
-  // Delete order
   const delRes = await reqJson(`/api/admin/orders/${pendingOrder.id}`, {
     method: 'DELETE',
     cookie: adminCookie
