@@ -6,8 +6,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const { DatabaseSync } = require('node:sqlite');
 const { createApp } = require('../server');
-const { normalizeTursoUrl } = require('../src/db');
+const { initDb, normalizeTursoUrl } = require('../src/db');
 
 let tmpDir;
 let app;
@@ -684,7 +685,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v4/);
+  assert.match(swRes.data, /nj-shop-static-v5/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -832,5 +833,228 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=4/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=5/);
+});
+
+test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
+  const catsRes = await reqJson('/api/categories', { useHuman: false });
+  assert.equal(catsRes.status, 200);
+  const categoryId = catsRes.data.categories[0].id;
+
+  const created = await reqJson('/api/admin/products', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: {
+      name: 'Chuột không dây trong suốt Jin Test',
+      category_id: categoryId,
+      original_price: 179000,
+      sale_price: 99000,
+      stock: 10,
+      warranty_months: 6,
+      image_url: '/images/logo.jpg',
+      gallery: ['/images/favicon.png', '/images/icons/shop-192.png'],
+      variant_groups: [
+        {
+          name: 'Màu sắc',
+          options: [
+            { label: 'Trắng trong suốt', price: 0, image_url: '/images/logo.jpg' },
+            { label: 'Đen khói', price: 0, image_url: '/images/favicon.png' }
+          ]
+        },
+        {
+          name: 'Phiên bản',
+          options: [
+            { label: 'Bản 2.4G', price: 0, image_url: '' },
+            { label: 'Bản Pro Bluetooth', price: 149000, image_url: '' }
+          ]
+        }
+      ]
+    }
+  });
+  assert.equal(created.status, 201);
+  const vp = created.data.product;
+  assert.equal(vp.gallery.length, 2);
+  assert.equal(vp.images.length, 3);
+  assert.equal(vp.variant_groups.length, 2);
+
+  // Public API returns complete gallery & variant groups
+  const pubRes = await reqJson(`/api/products/${encodeURIComponent(vp.slug)}`, { useHuman: false });
+  assert.equal(pubRes.status, 200);
+  assert.equal(pubRes.data.product.gallery.length, 2);
+  assert.equal(pubRes.data.product.images.length, 3);
+  assert.equal(pubRes.data.product.variant_groups.length, 2);
+
+  // SSR Product Detail Page renders gallery track, thumbs, variant chips, and multi-image JSON-LD
+  const pdpRes = await reqJson(`/san-pham/${encodeURIComponent(vp.slug)}`, { useHuman: false });
+  assert.equal(pdpRes.status, 200);
+  assert.ok(pdpRes.data.includes('id="pdpGalleryTrack"'));
+  assert.ok(pdpRes.data.includes('id="pdpGalleryThumbs"'));
+  assert.ok(pdpRes.data.includes('id="pdpVariants"'));
+  assert.ok(pdpRes.data.includes('Trắng trong suốt'));
+  assert.ok(pdpRes.data.includes('Đen khói'));
+  assert.ok(pdpRes.data.includes('Bản Pro Bluetooth'));
+  assert.ok(pdpRes.data.includes('"image":['));
+
+  // COD order with TWO variants of the same product
+  const ordRes = await reqJson('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Nguyễn Gia Bảo',
+      customer_phone: '0933445566',
+      shipping_address: '88 Nguyễn Huệ, Quận 1, TP.HCM',
+      items: [
+        {
+          product_id: vp.id,
+          quantity: 1,
+          selected_options: [
+            { group: 'Màu sắc', option: 'Trắng trong suốt' },
+            { group: 'Phiên bản', option: 'Bản 2.4G' }
+          ]
+        },
+        {
+          product_id: vp.id,
+          quantity: 2,
+          selected_options: [
+            { group: 'Màu sắc', option: 'Đen khói' },
+            { group: 'Phiên bản', option: 'Bản Pro Bluetooth' }
+          ]
+        }
+      ]
+    }
+  });
+  assert.equal(ordRes.status, 201);
+  const placedOrder = ordRes.data.order;
+  assert.equal(placedOrder.items.length, 2);
+  assert.equal(placedOrder.subtotal, 99000 + 149000 * 2);
+  assert.equal(placedOrder.items[0].variant_label, 'Màu sắc: Trắng trong suốt / Phiên bản: Bản 2.4G');
+  assert.equal(placedOrder.items[0].unit_price, 99000);
+  assert.equal(placedOrder.items[1].variant_label, 'Màu sắc: Đen khói / Phiên bản: Bản Pro Bluetooth');
+  assert.equal(placedOrder.items[1].unit_price, 149000);
+  assert.equal(placedOrder.items[1].line_total, 298000);
+
+  // Stock decremented across both variant lines (10 - 3 = 7)
+  const afterStock = await reqJson(`/api/products/${vp.id}`, { useHuman: false });
+  assert.equal(afterStock.status, 200);
+  assert.equal(afterStock.data.product.stock, 7);
+
+  // Invalid variant option rejected with 400
+  const invalidVarOrd = await reqJson('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Lê Văn Kiểm',
+      customer_phone: '0933445567',
+      shipping_address: '12 Nguyễn Trãi, Hà Nội',
+      items: [
+        {
+          product_id: vp.id,
+          quantity: 1,
+          selected_options: [{ group: 'Màu sắc', option: 'Màu Không Tồn Tại' }]
+        }
+      ]
+    }
+  });
+  assert.equal(invalidVarOrd.status, 400);
+
+  // Public tracking & admin order list both expose variant_label
+  const trackRes = await reqJson(`/api/orders/track?q=${encodeURIComponent(placedOrder.order_code)}`);
+  assert.equal(trackRes.status, 200);
+  assert.equal(trackRes.data.orders[0].items.length, 2);
+  assert.equal(
+    trackRes.data.orders[0].items[1].variant_label,
+    'Màu sắc: Đen khói / Phiên bản: Bản Pro Bluetooth'
+  );
+
+  const adminOrdList = await reqJson(`/api/admin/orders?search=${encodeURIComponent(placedOrder.order_code)}`, {
+    cookie: adminCookie
+  });
+  assert.equal(adminOrdList.status, 200);
+  assert.equal(
+    adminOrdList.data.orders[0].items[0].variant_label,
+    'Màu sắc: Trắng trong suốt / Phiên bản: Bản 2.4G'
+  );
+
+  // Partial update preserves gallery and variant_groups
+  const partialUpd = await reqJson(`/api/admin/products/${vp.id}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: { stock: 25 }
+  });
+  assert.equal(partialUpd.status, 200);
+  assert.equal(partialUpd.data.product.stock, 25);
+  assert.equal(partialUpd.data.product.gallery.length, 2);
+  assert.equal(partialUpd.data.product.variant_groups.length, 2);
+
+  // Legacy DB migration adds new columns safely without losing existing rows
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-legacy-mig-'));
+  const legacyDbPath = path.join(legacyDir, 'legacy.sqlite');
+  let migrated = null;
+  try {
+    const rawDb = new DatabaseSync(legacyDbPath);
+    rawDb.exec(`
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        icon TEXT NOT NULL DEFAULT '📦',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sku TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        category_id INTEGER NOT NULL REFERENCES categories(id),
+        short_desc TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        specs_json TEXT NOT NULL DEFAULT '[]',
+        original_price INTEGER NOT NULL,
+        sale_price INTEGER NOT NULL,
+        stock INTEGER NOT NULL DEFAULT 0,
+        sold_count INTEGER NOT NULL DEFAULT 0,
+        rating REAL NOT NULL DEFAULT 4.8,
+        warranty_months INTEGER NOT NULL DEFAULT 12,
+        image_url TEXT NOT NULL,
+        is_featured INTEGER NOT NULL DEFAULT 0,
+        is_flash_sale INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE order_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        product_id INTEGER,
+        product_name TEXT NOT NULL,
+        product_image TEXT NOT NULL DEFAULT '',
+        unit_price INTEGER NOT NULL,
+        quantity INTEGER NOT NULL,
+        line_total INTEGER NOT NULL
+      );
+    `);
+    rawDb
+      .prepare('INSERT INTO categories (name, slug) VALUES (?, ?)')
+      .run('Âm thanh', 'am-thanh');
+    rawDb
+      .prepare(
+        'INSERT INTO products (sku, name, slug, category_id, original_price, sale_price, stock, image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run('LEG-001', 'Sản phẩm cũ', 'san-pham-cu', 1, 200000, 150000, 5, '/images/logo.jpg');
+    rawDb.close();
+
+    migrated = await initDb(legacyDbPath);
+    const prodCols = await migrated.db.all('PRAGMA table_info(products)');
+    const itemCols = await migrated.db.all('PRAGMA table_info(order_items)');
+    assert.ok(prodCols.some((c) => c.name === 'gallery_json'));
+    assert.ok(prodCols.some((c) => c.name === 'variants_json'));
+    assert.ok(itemCols.some((c) => c.name === 'variant_label'));
+
+    const legacyProd = await migrated.db.get('SELECT * FROM products WHERE sku = ?', ['LEG-001']);
+    assert.equal(legacyProd.name, 'Sản phẩm cũ');
+    assert.equal(legacyProd.gallery_json, '[]');
+    assert.equal(legacyProd.variants_json, '[]');
+  } finally {
+    if (migrated?.db) migrated.db.close();
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+  }
 });

@@ -202,6 +202,8 @@ const SCHEMA_STATEMENTS = [
     rating REAL NOT NULL DEFAULT 4.8,
     warranty_months INTEGER NOT NULL DEFAULT 12,
     image_url TEXT NOT NULL,
+    gallery_json TEXT NOT NULL DEFAULT '[]',
+    variants_json TEXT NOT NULL DEFAULT '[]',
     is_featured INTEGER NOT NULL DEFAULT 0,
     is_flash_sale INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
@@ -231,6 +233,7 @@ const SCHEMA_STATEMENTS = [
     order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
     product_name TEXT NOT NULL,
+    variant_label TEXT NOT NULL DEFAULT '',
     product_image TEXT NOT NULL DEFAULT '',
     unit_price INTEGER NOT NULL,
     quantity INTEGER NOT NULL,
@@ -274,10 +277,46 @@ const SCHEMA_STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)'
 ];
 
+async function ensureColumn(db, tableName, columnName, alterSql) {
+  const cols = await db.all(`PRAGMA table_info(${tableName})`);
+  const hasCol = cols.some((c) => String(c.name).toLowerCase() === columnName.toLowerCase());
+  if (hasCol) return;
+  try {
+    await db.run(alterSql);
+  } catch (err) {
+    const msg = String(err?.message || '').toLowerCase();
+    if (!msg.includes('duplicate column')) {
+      throw err;
+    }
+  }
+}
+
+async function migrateSchema(db) {
+  await ensureColumn(
+    db,
+    'products',
+    'gallery_json',
+    "ALTER TABLE products ADD COLUMN gallery_json TEXT NOT NULL DEFAULT '[]'"
+  );
+  await ensureColumn(
+    db,
+    'products',
+    'variants_json',
+    "ALTER TABLE products ADD COLUMN variants_json TEXT NOT NULL DEFAULT '[]'"
+  );
+  await ensureColumn(
+    db,
+    'order_items',
+    'variant_label',
+    "ALTER TABLE order_items ADD COLUMN variant_label TEXT NOT NULL DEFAULT ''"
+  );
+}
+
 async function initSchema(db) {
   for (const stmt of SCHEMA_STATEMENTS) {
     await db.run(stmt);
   }
+  await migrateSchema(db);
 }
 
 async function seedEssentialData(db) {

@@ -23,7 +23,9 @@ const {
   normalizePhone,
   parseSpecs,
   toInt,
-  toSqlBool
+  toSqlBool,
+  parseGallery,
+  parseVariantGroups
 } = require('../utils/helpers');
 const { formatProductRow } = require('./public');
 
@@ -40,7 +42,7 @@ function formatVnDate(date) {
 async function attachItems(db, orders) {
   if (!orders.length) return [];
   const sql = `
-    SELECT id, order_id, product_id, product_name, product_image, unit_price, quantity, line_total
+    SELECT id, order_id, product_id, product_name, variant_label, product_image, unit_price, quantity, line_total
     FROM order_items
     WHERE order_id = ?
     ORDER BY id ASC
@@ -483,6 +485,10 @@ function createAdminRouter(db) {
       }
 
       const specs = parseSpecs(req.body?.specs || req.body?.specs_json);
+      const gallery = parseGallery(req.body?.gallery ?? req.body?.gallery_json, imageUrl);
+      const variantGroups = parseVariantGroups(
+        req.body?.variant_groups ?? req.body?.variants_json
+      );
       const slug = await ensureUniqueSlug(db, req.body?.slug || name);
       const sku = await ensureUniqueSku(db, req.body?.sku);
       const isFeatured = toSqlBool(req.body?.is_featured, 0);
@@ -494,8 +500,8 @@ function createAdminRouter(db) {
         INSERT INTO products (
           sku, name, slug, category_id, short_desc, description, specs_json,
           original_price, sale_price, stock, sold_count, rating, warranty_months,
-          image_url, is_featured, is_flash_sale, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          image_url, gallery_json, variants_json, is_featured, is_flash_sale, is_active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
         [
           sku,
@@ -512,6 +518,8 @@ function createAdminRouter(db) {
           rating,
           warrantyMonths,
           imageUrl,
+          JSON.stringify(gallery),
+          JSON.stringify(variantGroups),
           isFeatured,
           isFlashSale,
           isActive
@@ -596,6 +604,16 @@ function createAdminRouter(db) {
           ? JSON.stringify(parseSpecs(req.body?.specs ?? req.body?.specs_json))
           : existing.specs_json;
 
+      const galleryJson =
+        req.body?.gallery !== undefined || req.body?.gallery_json !== undefined
+          ? JSON.stringify(parseGallery(req.body?.gallery ?? req.body?.gallery_json, imageUrl))
+          : existing.gallery_json || '[]';
+
+      const variantsJson =
+        req.body?.variant_groups !== undefined || req.body?.variants_json !== undefined
+          ? JSON.stringify(parseVariantGroups(req.body?.variant_groups ?? req.body?.variants_json))
+          : existing.variants_json || '[]';
+
       const slug =
         req.body?.slug !== undefined
           ? await ensureUniqueSlug(db, req.body.slug || name, id)
@@ -618,8 +636,8 @@ function createAdminRouter(db) {
         UPDATE products SET
           sku = ?, name = ?, slug = ?, category_id = ?, short_desc = ?, description = ?,
           specs_json = ?, original_price = ?, sale_price = ?, stock = ?, rating = ?,
-          warranty_months = ?, image_url = ?, is_featured = ?, is_flash_sale = ?,
-          is_active = ?, updated_at = datetime('now')
+          warranty_months = ?, image_url = ?, gallery_json = ?, variants_json = ?,
+          is_featured = ?, is_flash_sale = ?, is_active = ?, updated_at = datetime('now')
         WHERE id = ?
       `,
         [
@@ -636,6 +654,8 @@ function createAdminRouter(db) {
           rating,
           warrantyMonths,
           imageUrl,
+          galleryJson,
+          variantsJson,
           isFeatured,
           isFlashSale,
           isActive,

@@ -254,7 +254,14 @@ function renderHomePageHtml(indexHtmlTemplate, origin, products = []) {
 function renderProductPageHtml(origin, product, relatedProducts = []) {
   const canonicalPath = `/san-pham/${encodeURIComponent(product.slug)}`;
   const canonicalUrl = `${origin}${canonicalPath}`;
-  const imageUrl = toAbsoluteUrl(origin, product.image_url);
+  const allImages =
+    Array.isArray(product.images) && product.images.length
+      ? product.images
+      : [product.image_url || '/images/logo.jpg'];
+  const allAbsImages = allImages.map((u) => toAbsoluteUrl(origin, u));
+  const imageUrl = allAbsImages[0];
+  const variantGroups = Array.isArray(product.variant_groups) ? product.variant_groups : [];
+
   const pageTitle = `${product.name} — ${formatVnd(product.sale_price)} | Nhok Jin Shop`;
   const seoDesc = truncateSeoText(
     product.short_desc ||
@@ -272,7 +279,7 @@ function renderProductPageHtml(origin, product, relatedProducts = []) {
       '@type': 'Product',
       name: product.name,
       sku: product.sku,
-      image: [imageUrl],
+      image: allAbsImages.length > 1 ? allAbsImages : allAbsImages[0],
       description: seoDesc,
       category: product.category_name || 'Điện tử & Gia dụng',
       brand: {
@@ -333,6 +340,36 @@ function renderProductPageHtml(origin, product, relatedProducts = []) {
       `
       : '';
 
+  const variantsHtml =
+    variantGroups.length > 0
+      ? `
+        <div class="variant-groups-wrap" id="pdpVariants">
+          ${variantGroups
+            .map(
+              (group, gIdx) => `
+                <div class="variant-group" data-variant-group-wrap="${gIdx}">
+                  <div class="variant-group-label">${escapeHtml(group.name)}: <strong data-variant-selected-label="${gIdx}">${escapeHtml(group.options[0].label)}</strong></div>
+                  <div class="variant-chips">
+                    ${group.options
+                      .map(
+                        (opt, oIdx) => `
+                          <button type="button" class="variant-chip ${oIdx === 0 ? 'is-selected' : ''}" data-variant-group="${gIdx}" data-variant-option="${oIdx}">
+                            ${opt.image_url ? `<img class="variant-chip-thumb" src="${escapeHtml(opt.image_url)}" alt="">` : ''}
+                            <span>${escapeHtml(opt.label)}</span>
+                            ${opt.price > 0 && opt.price !== Number(product.sale_price || 0) ? `<span class="variant-chip-price tabular">${formatVnd(opt.price)}</span>` : ''}
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `
+            )
+            .join('')}
+        </div>
+      `
+      : '';
+
   const relatedHtml =
     relatedProducts.length > 0
       ? `
@@ -379,6 +416,8 @@ function renderProductPageHtml(origin, product, relatedProducts = []) {
     sale_price: Number(product.sale_price || 0),
     original_price: Number(product.original_price || 0),
     image_url: product.image_url || '/images/logo.jpg',
+    images: allImages,
+    variant_groups: variantGroups,
     stock: Number(product.stock || 0),
     canonical_url: canonicalUrl
   });
@@ -412,8 +451,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=4">
-  <link rel="stylesheet" href="/css/store.css?v=4">
+  <link rel="stylesheet" href="/css/tokens.css?v=5">
+  <link rel="stylesheet" href="/css/store.css?v=5">
   <script type="application/ld+json">${safeJsonLd({ '@context': 'https://schema.org', '@graph': ldGraph })}</script>
 </head>
 <body>
@@ -476,10 +515,46 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
 
       <article class="pdp-shell">
         <div class="pdp-grid">
-          <div class="pdp-media">
-            ${product.discount_percent > 0 ? `<span class="discount-tag badge-corner-left tabular">GIẢM ${product.discount_percent}%</span>` : ''}
-            ${product.is_flash_sale ? '<span class="badge-corner-right">⚡ DEAL HOT</span>' : ''}
-            <img src="${escapeHtml(product.image_url || '/images/logo.jpg')}" alt="${escapeHtml(product.name)}">
+          <div class="product-gallery" id="pdpGallery">
+            <div class="pdp-media gallery-stage">
+              <span class="discount-tag badge-corner-left tabular" id="pdpDiscountTag" style="${product.discount_percent > 0 ? '' : 'display:none;'}">GIẢM ${product.discount_percent}%</span>
+              ${product.is_flash_sale ? '<span class="badge-corner-right">⚡ DEAL HOT</span>' : ''}
+              <div class="gallery-track" id="pdpGalleryTrack">
+                ${allImages
+                  .map(
+                    (imgSrc, idx) =>
+                      `<div class="gallery-slide"><img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(product.name)} — ảnh ${idx + 1}" draggable="false"></div>`
+                  )
+                  .join('')}
+              </div>
+              ${
+                allImages.length > 1
+                  ? `
+                    <button type="button" class="gallery-nav gallery-prev" id="pdpGalleryPrev" aria-label="Ảnh trước">‹</button>
+                    <button type="button" class="gallery-nav gallery-next" id="pdpGalleryNext" aria-label="Ảnh tiếp theo">›</button>
+                    <span class="gallery-swipe-hint" id="pdpGalleryHint">← Kéo sang trái xem thêm</span>
+                    <span class="gallery-counter tabular" id="pdpGalleryCounter">1 / ${allImages.length}</span>
+                  `
+                  : ''
+              }
+            </div>
+            ${
+              allImages.length > 1
+                ? `
+                  <div class="gallery-thumbs" id="pdpGalleryThumbs" role="tablist" aria-label="Ảnh sản phẩm">
+                    ${allImages
+                      .map(
+                        (imgSrc, idx) => `
+                          <button type="button" class="gallery-thumb-btn ${idx === 0 ? 'is-active' : ''}" data-slide-idx="${idx}" aria-label="Xem ảnh ${idx + 1}">
+                            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(product.name)} thumbnail ${idx + 1}" loading="lazy">
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
           </div>
 
           <div class="pdp-info">
@@ -499,11 +574,13 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
 
             <div class="pdp-price-card">
               <div class="pdp-price-main">
-                <span class="product-sale-price tabular" style="font-size:30px;">${formatVnd(product.sale_price)}</span>
-                ${product.original_price > product.sale_price ? `<span class="product-orig-price tabular" style="font-size:16px;">${formatVnd(product.original_price)}</span>` : ''}
+                <span class="product-sale-price tabular" id="pdpSalePrice" style="font-size:30px;">${formatVnd(product.sale_price)}</span>
+                <span class="product-orig-price tabular" id="pdpOrigPrice" style="font-size:16px;${product.original_price > product.sale_price ? '' : 'display:none;'}">${formatVnd(product.original_price)}</span>
               </div>
-              ${savings > 0 ? `<div class="pdp-savings">Tiết kiệm ngay ${formatVnd(savings)} khi đặt COD hôm nay</div>` : ''}
+              <div class="pdp-savings" id="pdpSavings" style="${savings > 0 ? '' : 'display:none;'}">Tiết kiệm ngay ${formatVnd(savings)} khi đặt COD hôm nay</div>
             </div>
+
+            ${variantsHtml}
 
             <p class="pdp-short-copy">${escapeHtml(product.short_desc || seoDesc)}</p>
 
@@ -593,6 +670,14 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
       var CART_KEY = 'nj_shop_cart_v1';
       var PRODUCT = ${productClientData};
       var qty = 1;
+      var selectedIndices = (Array.isArray(PRODUCT.variant_groups) ? PRODUCT.variant_groups : []).map(function () {
+        return 0;
+      });
+      var currentSlide = 0;
+
+      function formatVndClient(amount) {
+        return Math.round(Number(amount) || 0).toLocaleString('vi-VN') + '₫';
+      }
 
       function readCart() {
         try {
@@ -629,31 +714,223 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
         }, 2800);
       }
 
+      function syncGalleryUi(idx) {
+        var imgs = Array.isArray(PRODUCT.images) ? PRODUCT.images : [];
+        currentSlide = Math.max(0, Math.min(imgs.length - 1, idx));
+        var counter = document.getElementById('pdpGalleryCounter');
+        if (counter && imgs.length > 1) {
+          counter.textContent = (currentSlide + 1) + ' / ' + imgs.length;
+        }
+        var thumbs = document.querySelectorAll('#pdpGalleryThumbs .gallery-thumb-btn');
+        thumbs.forEach(function (btn, i) {
+          btn.classList.toggle('is-active', i === currentSlide);
+        });
+        if (currentSlide > 0) {
+          var hint = document.getElementById('pdpGalleryHint');
+          if (hint) hint.classList.add('is-hidden');
+        }
+      }
+
+      function goToSlide(idx) {
+        var track = document.getElementById('pdpGalleryTrack');
+        var imgs = Array.isArray(PRODUCT.images) ? PRODUCT.images : [];
+        if (!track || !imgs.length) return;
+        var target = Math.max(0, Math.min(imgs.length - 1, idx));
+        track.scrollTo({ left: target * track.clientWidth, behavior: 'smooth' });
+        syncGalleryUi(target);
+      }
+
+      (function initPdpGallery() {
+        var track = document.getElementById('pdpGalleryTrack');
+        if (!track) return;
+        var imgs = Array.isArray(PRODUCT.images) ? PRODUCT.images : [];
+        if (imgs.length <= 1) return;
+
+        var prevBtn = document.getElementById('pdpGalleryPrev');
+        var nextBtn = document.getElementById('pdpGalleryNext');
+        if (prevBtn) prevBtn.addEventListener('click', function () { goToSlide(currentSlide - 1); });
+        if (nextBtn) nextBtn.addEventListener('click', function () { goToSlide(currentSlide + 1); });
+
+        var thumbsWrap = document.getElementById('pdpGalleryThumbs');
+        if (thumbsWrap) {
+          thumbsWrap.addEventListener('click', function (e) {
+            var btn = e.target.closest('[data-slide-idx]');
+            if (!btn) return;
+            goToSlide(Number(btn.getAttribute('data-slide-idx')) || 0);
+          });
+        }
+
+        track.addEventListener('scroll', function () {
+          var width = track.clientWidth || 1;
+          var idx = Math.round(track.scrollLeft / width);
+          if (idx !== currentSlide) syncGalleryUi(idx);
+        }, { passive: true });
+
+        var dragging = false;
+        var startX = 0;
+        var startScrollLeft = 0;
+        track.addEventListener('mousedown', function (e) {
+          if (e.button !== 0) return;
+          dragging = true;
+          startX = e.pageX;
+          startScrollLeft = track.scrollLeft;
+          track.classList.add('is-dragging');
+        });
+        track.addEventListener('mousemove', function (e) {
+          if (!dragging) return;
+          e.preventDefault();
+          track.scrollLeft = startScrollLeft - (e.pageX - startX);
+        });
+        function finishDrag() {
+          if (!dragging) return;
+          dragging = false;
+          track.classList.remove('is-dragging');
+          var width = track.clientWidth || 1;
+          goToSlide(Math.round(track.scrollLeft / width));
+        }
+        track.addEventListener('mouseup', finishDrag);
+        track.addEventListener('mouseleave', finishDrag);
+      })();
+
+      function getSelectedState() {
+        var groups = Array.isArray(PRODUCT.variant_groups) ? PRODUCT.variant_groups : [];
+        if (!groups.length) {
+          return {
+            variantLabel: '',
+            selectedOptions: [],
+            unitPrice: PRODUCT.sale_price,
+            imageUrl: PRODUCT.image_url
+          };
+        }
+        var unitPrice = PRODUCT.sale_price;
+        var imageUrl = PRODUCT.image_url;
+        var selectedOptions = [];
+        var labels = [];
+        for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          var opt = (g.options && (g.options[selectedIndices[i] || 0] || g.options[0])) || null;
+          if (!opt) continue;
+          if (opt.price > 0) unitPrice = opt.price;
+          if (opt.image_url) imageUrl = opt.image_url;
+          selectedOptions.push({ group: g.name, option: opt.label });
+          labels.push(g.name + ': ' + opt.label);
+        }
+        return {
+          variantLabel: labels.join(' / '),
+          selectedOptions: selectedOptions,
+          unitPrice: unitPrice,
+          imageUrl: imageUrl
+        };
+      }
+
+      function syncVariantPriceUi() {
+        var sel = getSelectedState();
+        var saleEl = document.getElementById('pdpSalePrice');
+        var origEl = document.getElementById('pdpOrigPrice');
+        var savEl = document.getElementById('pdpSavings');
+        if (saleEl) saleEl.textContent = formatVndClient(sel.unitPrice);
+        if (origEl) {
+          origEl.style.display = PRODUCT.original_price > sel.unitPrice ? '' : 'none';
+          origEl.textContent = formatVndClient(PRODUCT.original_price);
+        }
+        var sav = Math.max(0, PRODUCT.original_price - sel.unitPrice);
+        if (savEl) {
+          if (sav > 0) {
+            savEl.style.display = '';
+            savEl.textContent = 'Tiết kiệm ngay ' + formatVndClient(sav) + ' khi đặt COD hôm nay';
+          } else {
+            savEl.style.display = 'none';
+          }
+        }
+        var discEl = document.getElementById('pdpDiscountTag');
+        if (discEl) {
+          var pct =
+            PRODUCT.original_price > sel.unitPrice && PRODUCT.original_price > 0
+              ? Math.min(99, Math.max(0, Math.round(((PRODUCT.original_price - sel.unitPrice) / PRODUCT.original_price) * 100)))
+              : 0;
+          if (pct > 0) {
+            discEl.style.display = '';
+            discEl.textContent = 'GIẢM ' + pct + '%';
+          } else {
+            discEl.style.display = 'none';
+          }
+        }
+      }
+
+      var variantsEl = document.getElementById('pdpVariants');
+      if (variantsEl) {
+        syncVariantPriceUi();
+        variantsEl.addEventListener('click', function (e) {
+          var chip = e.target.closest('[data-variant-group][data-variant-option]');
+          if (!chip) return;
+          var gIdx = Number(chip.getAttribute('data-variant-group'));
+          var oIdx = Number(chip.getAttribute('data-variant-option'));
+          var group = PRODUCT.variant_groups[gIdx];
+          if (!group || !group.options || !group.options[oIdx]) return;
+          selectedIndices[gIdx] = oIdx;
+
+          var wrap = chip.closest('[data-variant-group-wrap]');
+          if (wrap) {
+            wrap.querySelectorAll('.variant-chip').forEach(function (el) {
+              el.classList.toggle('is-selected', el === chip);
+            });
+            var lbl = wrap.querySelector('[data-variant-selected-label]');
+            if (lbl) lbl.textContent = group.options[oIdx].label;
+          }
+
+          syncVariantPriceUi();
+          var optImg = group.options[oIdx].image_url;
+          if (optImg && Array.isArray(PRODUCT.images)) {
+            var foundIdx = PRODUCT.images.indexOf(optImg);
+            if (foundIdx >= 0) goToSlide(foundIdx);
+          }
+        });
+      }
+
       function addProductToCart(amount) {
         var cart = readCart();
+        var sel = getSelectedState();
+        var cartKey = String(PRODUCT.product_id) + '::' + String(sel.variantLabel || '');
+        var totalSameProduct = cart.reduce(function (s, i) {
+          return i.product_id === PRODUCT.product_id ? s + (Number(i.quantity) || 0) : s;
+        }, 0);
+        var maxStock = Math.max(1, Math.min(99, PRODUCT.stock || 0));
+        var allowedAdd = Math.max(0, maxStock - totalSameProduct);
+        if (allowedAdd <= 0) {
+          toast('Kho chỉ còn ' + PRODUCT.stock + ' sản phẩm "' + PRODUCT.name + '".', 'error');
+          return false;
+        }
+        var addQty = Math.min(allowedAdd, amount);
         var existing = cart.find(function (i) {
-          return i.product_id === PRODUCT.product_id;
+          var k = i.cart_key || (String(i.product_id) + '::' + String(i.variant_label || ''));
+          return k === cartKey;
         });
-        var maxQty = Math.max(1, Math.min(99, PRODUCT.stock || 0));
         if (existing) {
-          existing.quantity = Math.min(maxQty, (Number(existing.quantity) || 0) + amount);
-          existing.sale_price = PRODUCT.sale_price;
+          existing.cart_key = cartKey;
+          existing.quantity = (Number(existing.quantity) || 0) + addQty;
+          existing.sale_price = sel.unitPrice;
           existing.original_price = PRODUCT.original_price;
-          existing.image_url = PRODUCT.image_url;
+          existing.image_url = sel.imageUrl;
+          existing.variant_label = sel.variantLabel;
+          existing.selected_options = sel.selectedOptions;
           existing.stock = PRODUCT.stock;
         } else {
           cart.push({
+            cart_key: cartKey,
             product_id: PRODUCT.product_id,
             name: PRODUCT.name,
             slug: PRODUCT.slug,
-            sale_price: PRODUCT.sale_price,
+            variant_label: sel.variantLabel,
+            selected_options: sel.selectedOptions,
+            sale_price: sel.unitPrice,
             original_price: PRODUCT.original_price,
-            image_url: PRODUCT.image_url,
+            image_url: sel.imageUrl,
             stock: PRODUCT.stock,
-            quantity: Math.min(maxQty, amount)
+            quantity: addQty
           });
         }
         writeCart(cart);
+        return sel;
       }
 
       updateBadge();
@@ -683,8 +960,10 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
       if (addBtn) {
         addBtn.addEventListener('click', function () {
           if (PRODUCT.stock <= 0) return;
-          addProductToCart(qty);
-          toast('Đã thêm ' + qty + ' "' + PRODUCT.name + '" vào giỏ hàng!', 'success');
+          var added = addProductToCart(qty);
+          if (!added) return;
+          var labelSuffix = added.variantLabel ? ' (' + added.variantLabel + ')' : '';
+          toast('Đã thêm ' + qty + ' "' + PRODUCT.name + '"' + labelSuffix + ' vào giỏ hàng!', 'success');
         });
       }
 
@@ -692,7 +971,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
       if (buyBtn) {
         buyBtn.addEventListener('click', function () {
           if (PRODUCT.stock <= 0) return;
-          addProductToCart(qty);
+          var added = addProductToCart(qty);
+          if (!added) return;
           window.location.href = '/?checkout=1';
         });
       }
@@ -730,8 +1010,8 @@ function renderNotFoundPageHtml(origin) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=4">
-  <link rel="stylesheet" href="/css/store.css?v=4">
+  <link rel="stylesheet" href="/css/tokens.css?v=5">
+  <link rel="stylesheet" href="/css/store.css?v=5">
 </head>
 <body class="seo-404-body">
   <main class="seo-404-wrap">

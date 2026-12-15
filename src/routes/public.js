@@ -7,7 +7,11 @@ const {
   generateOrderCode,
   parseSpecs,
   calculateDiscountPercent,
-  toInt
+  toInt,
+  parseGallery,
+  parseVariantGroups,
+  buildProductImages,
+  resolveProductVariantSelection
 } = require('../utils/helpers');
 
 const FREE_SHIP_THRESHOLD = 500000;
@@ -15,6 +19,13 @@ const STANDARD_SHIPPING_FEE = 30000;
 
 function formatProductRow(row) {
   if (!row) return null;
+  const gallery = parseGallery(row.gallery_json, row.image_url);
+  const variantGroups = parseVariantGroups(row.variants_json);
+  const images = buildProductImages({
+    image_url: row.image_url,
+    gallery,
+    variant_groups: variantGroups
+  });
   return {
     id: row.id,
     sku: row.sku,
@@ -35,6 +46,9 @@ function formatProductRow(row) {
     rating: row.rating,
     warranty_months: row.warranty_months,
     image_url: row.image_url,
+    gallery,
+    images,
+    variant_groups: variantGroups,
     is_featured: Boolean(row.is_featured),
     is_flash_sale: Boolean(row.is_flash_sale),
     is_active: Boolean(row.is_active),
@@ -99,7 +113,7 @@ async function evaluateVoucher(db, rawCode, subtotal) {
 async function attachOrderItems(db, orders) {
   if (!orders.length) return [];
   const sql = `
-    SELECT id, order_id, product_id, product_name, product_image, unit_price, quantity, line_total
+    SELECT id, order_id, product_id, product_name, variant_label, product_image, unit_price, quantity, line_total
     FROM order_items
     WHERE order_id = ?
     ORDER BY id ASC
@@ -296,7 +310,8 @@ function createPublicRouter(db, options = {}) {
         return res.status(400).json({ error: 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm.' });
       }
 
-      const mergedMap = new Map();
+      const normalizedItems = [];
+      const qtyCheckMap = new Map();
       for (const item of rawItems) {
         const productId = Number(item?.product_id);
         const quantity = Number(item?.quantity);
@@ -309,31 +324,71 @@ function createPublicRouter(db, options = {}) {
         ) {
           return res.status(400).json({ error: 'Số lượng sản phẩm không hợp lệ (từ 1 đến 50).' });
         }
-        const prev = mergedMap.get(productId) || 0;
+        const prev = qtyCheckMap.get(productId) || 0;
         if (prev + quantity > 50) {
           return res
             .status(400)
             .json({ error: 'Mỗi sản phẩm tối đa 50 chiếc trong một đơn hàng.' });
         }
-        mergedMap.set(productId, prev + quantity);
+        qtyCheckMap.set(productId, prev + quantity);
+        normalizedItems.push({
+          productId,
+          quantity,
+          variant_label: item?.variant_label,
+          selected_options: item?.selected_options
+        });
       }
 
       try {
         const createdOrder = await db.transaction(async (tx) => {
-          const resolvedItems = [];
-          let subtotal = 0;
+          const productCache = new Map();
+          const productQtyMap = new Map();
+          const lineMap = new Map();
 
-          for (const [productId, quantity] of mergedMap.entries()) {
-            const product = await tx.get(
-              'SELECT * FROM products WHERE id = ? AND is_active = 1',
-              [productId]
-            );
+          for (const item of normalizedItems) {
+            let product = productCache.get(item.productId);
             if (!product) {
-              const err = new Error('Sản phẩm trong giỏ không còn kinh doanh.');
+              product = await tx.get(
+                'SELECT * FROM products WHERE id = ? AND is_active = 1',
+                [item.productId]
+              );
+              if (!product) {
+                const err = new Error('Sản phẩm trong giỏ không còn kinh doanh.');
+                err.statusCode = 400;
+                throw err;
+              }
+              productCache.set(item.productId, product);
+            }
+
+            const resolved = resolveProductVariantSelection(product, item);
+            if (!resolved.ok) {
+              const err = new Error(resolved.error);
               err.statusCode = 400;
               throw err;
             }
-            if (product.stock < quantity) {
+
+            productQtyMap.set(product.id, (productQtyMap.get(product.id) || 0) + item.quantity);
+
+            const lineKey = `${product.id}::${resolved.variantLabel}`;
+            const prevLine = lineMap.get(lineKey);
+            if (prevLine) {
+              prevLine.quantity += item.quantity;
+              prevLine.lineTotal = prevLine.unitPrice * prevLine.quantity;
+            } else {
+              lineMap.set(lineKey, {
+                product,
+                variantLabel: resolved.variantLabel,
+                unitPrice: resolved.unitPrice,
+                imageUrl: resolved.imageUrl,
+                quantity: item.quantity,
+                lineTotal: resolved.unitPrice * item.quantity
+              });
+            }
+          }
+
+          for (const [productId, totalQty] of productQtyMap.entries()) {
+            const product = productCache.get(productId);
+            if (product.stock < totalQty) {
               const err = new Error(
                 product.stock === 0
                   ? `Sản phẩm "${product.name}" hiện đã hết hàng.`
@@ -342,15 +397,10 @@ function createPublicRouter(db, options = {}) {
               err.statusCode = 400;
               throw err;
             }
-
-            const lineTotal = product.sale_price * quantity;
-            subtotal += lineTotal;
-            resolvedItems.push({
-              product,
-              quantity,
-              lineTotal
-            });
           }
+
+          const resolvedItems = Array.from(lineMap.values());
+          const subtotal = resolvedItems.reduce((sum, entry) => sum + entry.lineTotal, 0);
 
           let discountAmount = 0;
           let freeShippingByVoucher = false;
@@ -403,26 +453,30 @@ function createPublicRouter(db, options = {}) {
             await tx.run(
               `
               INSERT INTO order_items (
-                order_id, product_id, product_name, product_image, unit_price, quantity, line_total
-              ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                order_id, product_id, product_name, variant_label, product_image, unit_price, quantity, line_total
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             `,
               [
                 orderId,
                 entry.product.id,
                 entry.product.name,
-                entry.product.image_url,
-                entry.product.sale_price,
+                entry.variantLabel,
+                entry.imageUrl,
+                entry.unitPrice,
                 entry.quantity,
                 entry.lineTotal
               ]
             );
+          }
+
+          for (const [productId, totalQty] of productQtyMap.entries()) {
             await tx.run(
               `
               UPDATE products
               SET stock = stock - ?, sold_count = sold_count + ?, updated_at = datetime('now')
               WHERE id = ?
             `,
-              [entry.quantity, entry.quantity, entry.product.id]
+              [totalQty, totalQty, productId]
             );
           }
 

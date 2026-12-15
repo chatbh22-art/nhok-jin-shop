@@ -26,6 +26,8 @@ const state = {
   orders: [],
   orderStatusFilter: 'all',
   confirmCallback: null,
+  formGallery: [],
+  formVariantGroups: [],
   orderPollTimer: null,
   lastSeenOrderId: null,
   notifiedOrderIds: new Set(),
@@ -401,6 +403,8 @@ function renderProductsTable() {
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               ${p.is_active ? '<span class="status-badge badge-delivered">Đang bán</span>' : '<span class="status-badge badge-cancelled">Đang ẩn</span>'}
               ${p.is_flash_sale ? '<span class="status-badge badge-silver">⚡ Flash</span>' : ''}
+              ${Array.isArray(p.images) && p.images.length > 1 ? `<span class="status-badge badge-silver">🖼️ ${p.images.length} ảnh</span>` : ''}
+              ${Array.isArray(p.variant_groups) && p.variant_groups.length > 0 ? `<span class="status-badge badge-confirmed">🎨 ${p.variant_groups.length} phân loại</span>` : ''}
             </div>
           </td>
           <td style="text-align:right;white-space:nowrap;">
@@ -411,6 +415,139 @@ function renderProductsTable() {
       `;
     })
     .join('');
+}
+
+function getAvailableFormImages() {
+  const mainUrl = document.getElementById('prodImageUrl')?.value.trim() || '/images/logo.jpg';
+  const seen = new Set();
+  const out = [];
+  [mainUrl, ...(state.formGallery || [])].forEach((u) => {
+    const s = String(u || '').trim();
+    if (!s || seen.has(s)) return;
+    seen.add(s);
+    out.push(s);
+  });
+  return out;
+}
+
+function addGalleryUrl(rawUrl, { silentDuplicate = false } = {}) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return false;
+  if (!((url.startsWith('/') && !url.startsWith('//')) || /^https?:\/\//i.test(url))) {
+    showToast('Link ảnh phải bắt đầu bằng / hoặc http(s)://', 'error');
+    return false;
+  }
+  const mainUrl = document.getElementById('prodImageUrl')?.value.trim() || '';
+  if (url === mainUrl || state.formGallery.includes(url)) {
+    if (!silentDuplicate) showToast('Ảnh này đã có trong sản phẩm.', 'info');
+    return false;
+  }
+  if (state.formGallery.length >= 12) {
+    if (!silentDuplicate) showToast('Tối đa 12 ảnh chi tiết phụ cho mỗi sản phẩm.', 'error');
+    return false;
+  }
+  state.formGallery.push(url);
+  renderAdminGalleryEditor();
+  renderAdminVariantsEditor();
+  return true;
+}
+
+function renderAdminGalleryEditor() {
+  const container = document.getElementById('prodGalleryList');
+  if (!container) return;
+  if (!state.formGallery.length) {
+    container.innerHTML =
+      '<div class="variant-empty-hint" style="grid-column:1 / -1;">Chưa có ảnh chi tiết phụ. Bấm "Tải nhiều ảnh chi tiết" hoặc dán link ảnh để khách kéo sang trái xem tiếp.</div>';
+    return;
+  }
+
+  container.innerHTML = state.formGallery
+    .map(
+      (url, idx) => `
+      <div class="admin-gallery-card">
+        <span class="admin-gallery-badge">Ảnh #${idx + 2}</span>
+        <img class="admin-gallery-thumb" src="${escapeHtml(url)}" alt="Ảnh chi tiết ${idx + 2}">
+        <div class="admin-gallery-actions">
+          <button type="button" class="gallery-mini-btn" data-gallery-move="${idx}" data-dir="-1" title="Sang trái" ${idx === 0 ? 'disabled' : ''}>←</button>
+          <button type="button" class="gallery-mini-btn" data-gallery-move="${idx}" data-dir="1" title="Sang phải" ${idx === state.formGallery.length - 1 ? 'disabled' : ''}>→</button>
+          <button type="button" class="gallery-mini-btn" data-gallery-main="${idx}" title="Đặt làm ảnh chính">★</button>
+          <button type="button" class="gallery-mini-btn gallery-mini-btn-del" data-gallery-del="${idx}" title="Xóa ảnh">✕</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+}
+
+function renderAdminVariantsEditor() {
+  const container = document.getElementById('prodVariantsBuilder');
+  if (!container) return;
+  if (!state.formVariantGroups.length) {
+    container.innerHTML =
+      '<div class="variant-empty-hint">Chưa có phân loại. Bấm <strong>+ Màu sắc</strong>, <strong>+ Phiên bản</strong> hoặc <strong>+ Nhóm khác</strong> ở trên để cho khách chọn mẫu khi mua hàng.</div>';
+    return;
+  }
+
+  const allImgs = getAvailableFormImages();
+  container.innerHTML = state.formVariantGroups
+    .map((group, gIdx) => {
+      const optionsHtml = (group.options || [])
+        .map((opt, oIdx) => {
+          const previewSrc = opt.image_url || allImgs[0] || '/images/logo.jpg';
+          const hasExactMatch = !opt.image_url || allImgs.includes(opt.image_url);
+          const imgOpts =
+            '<option value="">Ảnh mặc định</option>' +
+            allImgs
+              .map(
+                (u, imgIdx) =>
+                  `<option value="${escapeHtml(u)}" ${opt.image_url === u ? 'selected' : ''}>${imgIdx === 0 ? 'Ảnh chính (#1)' : `Ảnh #${imgIdx + 1}`}</option>`
+              )
+              .join('') +
+            (!hasExactMatch
+              ? `<option value="${escapeHtml(opt.image_url)}" selected>Ảnh riêng</option>`
+              : '');
+
+          return `
+            <div class="variant-option-row">
+              <input type="text" class="input" data-vg-idx="${gIdx}" data-vo-field="label" data-vo-idx="${oIdx}" value="${escapeHtml(opt.label)}" placeholder="Tên lựa chọn (VD: Đen, Trắng, Pro)">
+              <input type="number" class="input tabular" data-vg-idx="${gIdx}" data-vo-field="price" data-vo-idx="${oIdx}" min="0" step="1000" value="${opt.price > 0 ? opt.price : ''}" placeholder="Giá riêng (trống = mặc định)">
+              <div class="variant-opt-media">
+                <img class="variant-opt-thumb" src="${escapeHtml(previewSrc)}" alt="">
+                <select class="select" data-vg-idx="${gIdx}" data-vo-field="image_url" data-vo-idx="${oIdx}" aria-label="Ảnh cho lựa chọn">${imgOpts}</select>
+                <label class="variant-opt-upload-btn" title="Tải ảnh riêng từ máy">📷<input type="file" accept="image/*" data-vo-upload-g="${gIdx}" data-vo-upload-o="${oIdx}" style="display:none;"></label>
+              </div>
+              <button type="button" class="variant-opt-del-btn" data-vo-del-g="${gIdx}" data-vo-del-o="${oIdx}" title="Xóa lựa chọn">✕</button>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="variant-group-card">
+          <div class="variant-group-head">
+            <input type="text" class="input" data-vg-name="${gIdx}" value="${escapeHtml(group.name)}" placeholder="Tên nhóm (VD: Màu sắc, Phiên bản)">
+            <button type="button" class="btn btn-outline btn-sm" data-vg-add-opt="${gIdx}">+ Thêm lựa chọn</button>
+            <button type="button" class="btn btn-danger btn-sm" data-vg-del="${gIdx}">Xóa nhóm</button>
+          </div>
+          <div class="variant-options-list">
+            ${optionsHtml}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function addVariantPreset(groupName, presetLabels) {
+  if (state.formVariantGroups.length >= 5) {
+    showToast('Tối đa 5 nhóm phân loại cho mỗi sản phẩm.', 'error');
+    return;
+  }
+  state.formVariantGroups.push({
+    name: groupName,
+    options: presetLabels.map((label) => ({ label, price: 0, image_url: '' }))
+  });
+  renderAdminVariantsEditor();
 }
 
 function openProductFormModal(product = null) {
@@ -438,6 +575,28 @@ function openProductFormModal(product = null) {
   document.getElementById('prodImageUrl').value = imgUrl;
   document.getElementById('prodImagePreview').src = imgUrl;
   document.getElementById('productImageFile').value = '';
+  const galleryFileEl = document.getElementById('productGalleryFiles');
+  if (galleryFileEl) galleryFileEl.value = '';
+  const galleryUrlEl = document.getElementById('prodGalleryUrlInput');
+  if (galleryUrlEl) galleryUrlEl.value = '';
+
+  state.formGallery = Array.isArray(product?.gallery) ? [...product.gallery] : [];
+  state.formVariantGroups = Array.isArray(product?.variant_groups)
+    ? product.variant_groups.map((g) => ({
+        name: String(g.name || ''),
+        options: Array.isArray(g.options)
+          ? g.options.map((opt) => ({
+              label: String(opt.label || ''),
+              price: Number(opt.price || 0),
+              image_url: String(opt.image_url || '')
+            }))
+          : []
+      }))
+    : [];
+
+  renderAdminGalleryEditor();
+  renderAdminVariantsEditor();
+
   document.getElementById('prodIsFlashSale').checked = product ? Boolean(product.is_flash_sale) : false;
   document.getElementById('prodIsFeatured').checked = product ? Boolean(product.is_featured) : false;
   document.getElementById('prodIsActive').checked = product ? Boolean(product.is_active) : true;
@@ -491,19 +650,65 @@ async function compressImageForUpload(file) {
   }
 }
 
-async function handleImageUpload(file) {
-  if (!file) return;
+async function uploadImageAsset(file) {
   const prepared = await compressImageForUpload(file);
   const formData = new FormData();
   formData.append('image', prepared, prepared.name || 'photo.jpg');
+  const res = await apiFetch('/api/admin/upload', {
+    method: 'POST',
+    body: formData
+  });
+  return res.image_url;
+}
+
+async function handleImageUpload(file) {
+  if (!file) return;
   try {
-    const res = await apiFetch('/api/admin/upload', {
-      method: 'POST',
-      body: formData
-    });
-    document.getElementById('prodImageUrl').value = res.image_url;
-    document.getElementById('prodImagePreview').src = res.image_url;
+    const uploadedUrl = await uploadImageAsset(file);
+    document.getElementById('prodImageUrl').value = uploadedUrl;
+    document.getElementById('prodImagePreview').src = uploadedUrl;
+    renderAdminVariantsEditor();
     showToast('Tải ảnh sản phẩm lên thành công!', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleGalleryFilesUpload(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) return;
+  const remainingSlots = Math.max(0, 12 - state.formGallery.length);
+  if (remainingSlots <= 0) {
+    showToast('Đã đạt tối đa 12 ảnh chi tiết phụ.', 'error');
+    return;
+  }
+  const batch = files.slice(0, remainingSlots);
+  let uploadedCount = 0;
+  for (const file of batch) {
+    try {
+      const url = await uploadImageAsset(file);
+      if (addGalleryUrl(url, { silentDuplicate: true })) {
+        uploadedCount += 1;
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+  if (uploadedCount > 0) {
+    showToast(`Đã thêm ${uploadedCount} ảnh vào album chi tiết!`, 'success');
+  }
+}
+
+async function handleVariantOptionImageUpload(gIdx, oIdx, file) {
+  const opt = state.formVariantGroups[gIdx]?.options?.[oIdx];
+  if (!opt || !file) return;
+  try {
+    const url = await uploadImageAsset(file);
+    opt.image_url = url;
+    addGalleryUrl(url, { silentDuplicate: true });
+    renderAdminGalleryEditor();
+    renderAdminVariantsEditor();
+    showToast('Đã tải ảnh cho phân loại sản phẩm!', 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -514,6 +719,19 @@ async function saveProductForm(event) {
   const errBox = document.getElementById('prodFormError');
   const saveBtn = document.getElementById('saveProductBtn');
   errBox.style.display = 'none';
+
+  const cleanedVariants = state.formVariantGroups
+    .map((g) => ({
+      name: String(g.name || '').trim(),
+      options: (g.options || [])
+        .map((opt) => ({
+          label: String(opt.label || '').trim(),
+          price: Math.max(0, Math.round(Number(opt.price) || 0)),
+          image_url: String(opt.image_url || '').trim()
+        }))
+        .filter((opt) => opt.label)
+    }))
+    .filter((g) => g.name && g.options.length > 0);
 
   const editId = document.getElementById('prodEditId').value;
   const payload = {
@@ -528,6 +746,8 @@ async function saveProductForm(event) {
     description: document.getElementById('prodDescription').value.trim(),
     specs: document.getElementById('prodSpecs').value,
     image_url: document.getElementById('prodImageUrl').value.trim(),
+    gallery: [...state.formGallery],
+    variant_groups: cleanedVariants,
     is_flash_sale: document.getElementById('prodIsFlashSale').checked,
     is_featured: document.getElementById('prodIsFeatured').checked,
     is_active: document.getElementById('prodIsActive').checked
@@ -590,7 +810,9 @@ function renderOrdersTable() {
             `<option value="${key}" ${o.status === key ? 'selected' : ''}>${meta.dot ? `${meta.dot} ` : ''}${meta.label}</option>`
         )
         .join('');
-      const firstItem = o.items?.[0]?.product_name || 'Sản phẩm';
+      const firstEntry = o.items?.[0];
+      const firstItem = firstEntry?.product_name || 'Sản phẩm';
+      const firstVariant = firstEntry?.variant_label || '';
       const extraCount = (o.items?.length || 1) - 1;
       const statusSlug = escapeHtml(o.status);
       const isNew = state.newOrderIds.has(o.id);
@@ -609,6 +831,7 @@ function renderOrdersTable() {
           </td>
           <td>
             <div>${escapeHtml(firstItem)}</div>
+            ${firstVariant ? `<div class="order-variant-tag">${escapeHtml(firstVariant)}</div>` : ''}
             <div style="font-size:12px;color:var(--text-on-light-muted);" class="tabular">${o.items_count} SP${extraCount > 0 ? ` (+${extraCount} loại)` : ''}</div>
           </td>
           <td class="tabular"><strong style="color:var(--promo-text-light);">${formatVND(o.total_amount)}</strong></td>
@@ -646,7 +869,10 @@ function openOrderEditModal(order) {
     .map(
       (i) => `
         <tr>
-          <td>${escapeHtml(i.product_name)}</td>
+          <td>
+            <div>${escapeHtml(i.product_name)}</div>
+            ${i.variant_label ? `<div class="order-variant-tag">${escapeHtml(i.variant_label)}</div>` : ''}
+          </td>
           <td class="tabular">${formatVND(i.unit_price)}</td>
           <td class="tabular">${i.quantity}</td>
           <td class="tabular" style="text-align:right;"><strong>${formatVND(i.line_total)}</strong></td>
@@ -962,7 +1188,9 @@ function pushOrderNotificationCard(order) {
   if (!stack) return;
   if (stack.querySelector(`.order-notify-card[data-notify-order-id="${order.id}"]`)) return;
 
-  const firstItem = order.items?.[0]?.product_name || 'Đơn hàng mới';
+  const firstEntry = order.items?.[0];
+  const firstItem = firstEntry?.product_name || 'Đơn hàng mới';
+  const firstVariant = firstEntry?.variant_label ? ` (${firstEntry.variant_label})` : '';
   const extraCount = Math.max(0, (order.items?.length || 1) - 1);
   const itemsCount = Number(
     order.items_count ||
@@ -985,7 +1213,7 @@ function pushOrderNotificationCard(order) {
     </div>
     <div class="order-notify-meta">
       <div>${escapeHtml(order.customer_name)} · <span class="mono">${escapeHtml(order.customer_phone)}</span></div>
-      <div>${escapeHtml(firstItem)}${extraCount > 0 ? ` (+${extraCount} SP khác)` : ''} · <strong class="tabular">${itemsCount} SP</strong></div>
+      <div>${escapeHtml(firstItem)}${escapeHtml(firstVariant)}${extraCount > 0 ? ` (+${extraCount} SP khác)` : ''} · <strong class="tabular">${itemsCount} SP</strong></div>
     </div>
     <div class="order-notify-actions">
       <button type="button" class="order-notify-view-btn" data-notify-view="${order.id}">Xem đơn ngay</button>
@@ -1238,8 +1466,160 @@ function bindAdminEvents() {
   });
   document.getElementById('prodImageUrl').addEventListener('input', (e) => {
     const val = e.target.value.trim();
-    if (val) document.getElementById('prodImagePreview').src = val;
+    if (val) {
+      document.getElementById('prodImagePreview').src = val;
+      renderAdminVariantsEditor();
+    }
   });
+  document.getElementById('productGalleryFiles')?.addEventListener('change', (e) => {
+    if (e.target.files?.length) handleGalleryFilesUpload(e.target.files);
+    e.target.value = '';
+  });
+  document.getElementById('addGalleryUrlBtn')?.addEventListener('click', () => {
+    const input = document.getElementById('prodGalleryUrlInput');
+    if (!input) return;
+    if (addGalleryUrl(input.value)) {
+      input.value = '';
+    }
+  });
+  document.getElementById('prodGalleryUrlInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('addGalleryUrlBtn')?.click();
+    }
+  });
+  document.getElementById('prodGalleryList')?.addEventListener('click', (e) => {
+    const moveBtn = e.target.closest('[data-gallery-move]');
+    if (moveBtn) {
+      const idx = Number(moveBtn.getAttribute('data-gallery-move'));
+      const dir = Number(moveBtn.getAttribute('data-dir'));
+      const target = idx + dir;
+      if (target >= 0 && target < state.formGallery.length) {
+        const tmp = state.formGallery[idx];
+        state.formGallery[idx] = state.formGallery[target];
+        state.formGallery[target] = tmp;
+        renderAdminGalleryEditor();
+        renderAdminVariantsEditor();
+      }
+      return;
+    }
+    const mainBtn = e.target.closest('[data-gallery-main]');
+    if (mainBtn) {
+      const idx = Number(mainBtn.getAttribute('data-gallery-main'));
+      const chosenUrl = state.formGallery[idx];
+      if (!chosenUrl) return;
+      const oldMain = document.getElementById('prodImageUrl').value.trim();
+      state.formGallery.splice(idx, 1);
+      if (oldMain && oldMain !== chosenUrl && !state.formGallery.includes(oldMain)) {
+        state.formGallery.splice(idx, 0, oldMain);
+      }
+      document.getElementById('prodImageUrl').value = chosenUrl;
+      document.getElementById('prodImagePreview').src = chosenUrl;
+      renderAdminGalleryEditor();
+      renderAdminVariantsEditor();
+      return;
+    }
+    const delBtn = e.target.closest('[data-gallery-del]');
+    if (delBtn) {
+      const idx = Number(delBtn.getAttribute('data-gallery-del'));
+      state.formGallery.splice(idx, 1);
+      renderAdminGalleryEditor();
+      renderAdminVariantsEditor();
+    }
+  });
+
+  document.getElementById('addColorGroupBtn')?.addEventListener('click', () => {
+    addVariantPreset('Màu sắc', ['Đen', 'Trắng']);
+  });
+  document.getElementById('addVersionGroupBtn')?.addEventListener('click', () => {
+    addVariantPreset('Phiên bản', ['Tiêu chuẩn', 'Bản Pro']);
+  });
+  document.getElementById('addCustomGroupBtn')?.addEventListener('click', () => {
+    addVariantPreset('Phân loại', ['Mẫu A']);
+  });
+
+  const variantsBuilder = document.getElementById('prodVariantsBuilder');
+  if (variantsBuilder) {
+    variantsBuilder.addEventListener('click', (e) => {
+      const addOptBtn = e.target.closest('[data-vg-add-opt]');
+      if (addOptBtn) {
+        const gIdx = Number(addOptBtn.getAttribute('data-vg-add-opt'));
+        const grp = state.formVariantGroups[gIdx];
+        if (!grp) return;
+        if ((grp.options || []).length >= 20) {
+          showToast('Tối đa 20 lựa chọn trong một nhóm.', 'error');
+          return;
+        }
+        grp.options.push({ label: '', price: 0, image_url: '' });
+        renderAdminVariantsEditor();
+        return;
+      }
+      const delGrpBtn = e.target.closest('[data-vg-del]');
+      if (delGrpBtn) {
+        const gIdx = Number(delGrpBtn.getAttribute('data-vg-del'));
+        state.formVariantGroups.splice(gIdx, 1);
+        renderAdminVariantsEditor();
+        return;
+      }
+      const delOptBtn = e.target.closest('[data-vo-del-g][data-vo-del-o]');
+      if (delOptBtn) {
+        const gIdx = Number(delOptBtn.getAttribute('data-vo-del-g'));
+        const oIdx = Number(delOptBtn.getAttribute('data-vo-del-o'));
+        const grp = state.formVariantGroups[gIdx];
+        if (!grp) return;
+        grp.options.splice(oIdx, 1);
+        renderAdminVariantsEditor();
+      }
+    });
+
+    variantsBuilder.addEventListener('input', (e) => {
+      const nameInput = e.target.closest('[data-vg-name]');
+      if (nameInput) {
+        const gIdx = Number(nameInput.getAttribute('data-vg-name'));
+        if (state.formVariantGroups[gIdx]) {
+          state.formVariantGroups[gIdx].name = nameInput.value;
+        }
+        return;
+      }
+      const optInput = e.target.closest('[data-vg-idx][data-vo-field][data-vo-idx]');
+      if (optInput) {
+        const gIdx = Number(optInput.getAttribute('data-vg-idx'));
+        const oIdx = Number(optInput.getAttribute('data-vo-idx'));
+        const field = optInput.getAttribute('data-vo-field');
+        const opt = state.formVariantGroups[gIdx]?.options?.[oIdx];
+        if (!opt) return;
+        if (field === 'label') {
+          opt.label = optInput.value;
+        } else if (field === 'price') {
+          opt.price = Math.max(0, Math.round(Number(optInput.value) || 0));
+        }
+      }
+    });
+
+    variantsBuilder.addEventListener('change', (e) => {
+      const selImg = e.target.closest('select[data-vg-idx][data-vo-field="image_url"][data-vo-idx]');
+      if (selImg) {
+        const gIdx = Number(selImg.getAttribute('data-vg-idx'));
+        const oIdx = Number(selImg.getAttribute('data-vo-idx'));
+        const opt = state.formVariantGroups[gIdx]?.options?.[oIdx];
+        if (!opt) return;
+        opt.image_url = selImg.value;
+        const thumb = selImg.closest('.variant-opt-media')?.querySelector('.variant-opt-thumb');
+        if (thumb) {
+          thumb.src = opt.image_url || getAvailableFormImages()[0] || '/images/logo.jpg';
+        }
+        return;
+      }
+      const uploadInput = e.target.closest('input[type="file"][data-vo-upload-g][data-vo-upload-o]');
+      if (uploadInput && uploadInput.files?.[0]) {
+        const gIdx = Number(uploadInput.getAttribute('data-vo-upload-g'));
+        const oIdx = Number(uploadInput.getAttribute('data-vo-upload-o'));
+        handleVariantOptionImageUpload(gIdx, oIdx, uploadInput.files[0]);
+        uploadInput.value = '';
+      }
+    });
+  }
+
   document.getElementById('productForm').addEventListener('submit', saveProductForm);
 
   // Orders filters & modal

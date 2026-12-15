@@ -123,6 +123,223 @@ function toSqlBool(val, defaultVal = 0) {
   return defaultVal ? 1 : 0;
 }
 
+function sanitizeMediaUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if ((s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s)) {
+    return s.slice(0, 1000);
+  }
+  return '';
+}
+
+function parseGallery(input, excludeMainUrl = '') {
+  const excluded = sanitizeMediaUrl(excludeMainUrl);
+  let rawList = [];
+
+  if (Array.isArray(input)) {
+    rawList = input;
+  } else if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) rawList = parsed;
+      } catch {
+        rawList = trimmed.split(/\r?\n/);
+      }
+    } else {
+      rawList = trimmed.split(/\r?\n/);
+    }
+  } else {
+    return [];
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeMediaUrl(item);
+    if (!clean || clean === excluded || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+function parseVariantGroups(input) {
+  let rawGroups = [];
+  if (Array.isArray(input)) {
+    rawGroups = input;
+  } else if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (!trimmed || !trimmed.startsWith('[')) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) rawGroups = parsed;
+    } catch {
+      return [];
+    }
+  } else {
+    return [];
+  }
+
+  const out = [];
+  const seenGroups = new Set();
+  for (const rawGroup of rawGroups) {
+    if (!rawGroup || typeof rawGroup !== 'object') continue;
+    const name = String(rawGroup.name || '').trim().slice(0, 40);
+    if (!name) continue;
+    const groupKey = name.toLowerCase();
+    if (seenGroups.has(groupKey)) continue;
+
+    const rawOpts = Array.isArray(rawGroup.options) ? rawGroup.options : [];
+    const options = [];
+    const seenOpts = new Set();
+
+    for (const rawOpt of rawOpts) {
+      let label = '';
+      let price = 0;
+      let imageUrl = '';
+      if (typeof rawOpt === 'string') {
+        label = rawOpt.trim().slice(0, 60);
+      } else if (rawOpt && typeof rawOpt === 'object') {
+        label = String(rawOpt.label || rawOpt.name || '').trim().slice(0, 60);
+        price = toInt(rawOpt.price, 0);
+        imageUrl = sanitizeMediaUrl(rawOpt.image_url);
+      }
+      if (!label) continue;
+      const optKey = label.toLowerCase();
+      if (seenOpts.has(optKey)) continue;
+      seenOpts.add(optKey);
+      options.push({
+        label,
+        price,
+        image_url: imageUrl
+      });
+      if (options.length >= 20) break;
+    }
+
+    if (!options.length) continue;
+    seenGroups.add(groupKey);
+    out.push({ name, options });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+function buildProductImages(product = {}) {
+  const seen = new Set();
+  const out = [];
+  const add = (url) => {
+    const clean = sanitizeMediaUrl(url);
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+
+  add(product.image_url || '/images/logo.jpg');
+  const gallery = Array.isArray(product.gallery)
+    ? product.gallery
+    : parseGallery(product.gallery_json, product.image_url);
+  gallery.forEach(add);
+
+  const groups = Array.isArray(product.variant_groups)
+    ? product.variant_groups
+    : parseVariantGroups(product.variants_json);
+  for (const group of groups) {
+    for (const opt of group.options || []) {
+      add(opt.image_url);
+    }
+  }
+
+  return out.length ? out : ['/images/logo.jpg'];
+}
+
+function resolveProductVariantSelection(product, rawItem = {}) {
+  const basePrice = Number(product.sale_price || 0);
+  const baseImage = sanitizeMediaUrl(product.image_url) || '/images/logo.jpg';
+  const groups = Array.isArray(product.variant_groups)
+    ? product.variant_groups
+    : parseVariantGroups(product.variants_json);
+
+  if (!groups.length) {
+    return {
+      ok: true,
+      variantLabel: '',
+      unitPrice: basePrice,
+      imageUrl: baseImage,
+      selections: []
+    };
+  }
+
+  const reqMap = new Map();
+  if (Array.isArray(rawItem?.selected_options)) {
+    for (const entry of rawItem.selected_options) {
+      if (!entry || typeof entry !== 'object') continue;
+      const gName = String(entry.group || '').trim().toLowerCase();
+      const oLabel = String(entry.option || '').trim();
+      if (gName && oLabel) {
+        reqMap.set(gName, oLabel);
+      }
+    }
+  }
+  if (reqMap.size === 0 && typeof rawItem?.variant_label === 'string' && rawItem.variant_label.trim()) {
+    const parts = rawItem.variant_label.split('/').map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      const idx = part.indexOf(':');
+      if (idx === -1) continue;
+      const gName = part.slice(0, idx).trim().toLowerCase();
+      const oLabel = part.slice(idx + 1).trim();
+      if (gName && oLabel) {
+        reqMap.set(gName, oLabel);
+      }
+    }
+  }
+
+  let unitPrice = basePrice;
+  let imageUrl = baseImage;
+  const selections = [];
+
+  for (const group of groups) {
+    const reqOpt = reqMap.get(group.name.toLowerCase());
+    let matched = null;
+    if (!reqOpt) {
+      matched = group.options[0];
+    } else {
+      matched = group.options.find(
+        (opt) => opt.label.toLowerCase() === reqOpt.toLowerCase()
+      );
+      if (!matched) {
+        return {
+          ok: false,
+          error: `Phân loại "${reqOpt}" của "${product.name}" không còn khả dụng.`
+        };
+      }
+    }
+
+    if (matched.price > 0) {
+      unitPrice = matched.price;
+    }
+    if (matched.image_url) {
+      imageUrl = matched.image_url;
+    }
+    selections.push({
+      group: group.name,
+      option: matched.label
+    });
+  }
+
+  const variantLabel = selections.map((s) => `${s.group}: ${s.option}`).join(' / ');
+  return {
+    ok: true,
+    variantLabel,
+    unitPrice,
+    imageUrl,
+    selections
+  };
+}
+
 module.exports = {
   asyncHandler,
   slugify,
@@ -131,5 +348,10 @@ module.exports = {
   parseSpecs,
   calculateDiscountPercent,
   toInt,
-  toSqlBool
+  toSqlBool,
+  sanitizeMediaUrl,
+  parseGallery,
+  parseVariantGroups,
+  buildProductImages,
+  resolveProductVariantSelection
 };

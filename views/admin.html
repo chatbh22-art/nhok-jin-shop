@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=4">
-  <link rel="stylesheet" href="/css/admin.css?v=4">
+  <link rel="stylesheet" href="/css/tokens.css?v=5">
+  <link rel="stylesheet" href="/css/admin.css?v=5">
 </head>
 <body class="admin-body">
   <!-- Login Screen -->
@@ -299,7 +299,7 @@
 
   <!-- Product Add/Edit Modal -->
   <div class="modal-backdrop" id="productFormBackdrop" aria-hidden="true">
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="productFormTitle">
+    <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="productFormTitle">
       <div class="modal-header">
         <h2 class="modal-title" id="productFormTitle">Thêm sản phẩm mới</h2>
         <button type="button" class="modal-close" id="closeProductFormBtn" aria-label="Đóng biểu mẫu">✕</button>
@@ -362,7 +362,7 @@
           </div>
 
           <div class="field">
-            <label>Hình ảnh sản phẩm (Chụp/chọn ảnh từ máy hoặc nhập URL)</label>
+            <label>Ảnh đại diện chính (Ảnh đầu tiên hiển thị trên thẻ sản phẩm)</label>
             <div class="upload-box">
               <img class="upload-preview-img" id="prodImagePreview" src="/images/logo.jpg" alt="Xem trước ảnh">
               <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
@@ -373,6 +373,36 @@
                 <input type="text" class="input" id="prodImageUrl" value="/images/logo.jpg" placeholder="/uploads/... hoặc https://...">
               </div>
             </div>
+          </div>
+
+          <div class="field">
+            <div class="admin-section-bar">
+              <label style="margin:0;">Album ảnh chi tiết (Khách kéo sang trái để xem tiếp, tối đa 12 ảnh)</label>
+              <label class="btn btn-outline btn-sm" for="productGalleryFiles" style="cursor:pointer;">
+                🖼️ + Tải nhiều ảnh chi tiết
+              </label>
+              <input type="file" id="productGalleryFiles" accept="image/*" multiple style="display:none;">
+            </div>
+            <div class="admin-gallery-url-row">
+              <input type="text" class="input" id="prodGalleryUrlInput" placeholder="Hoặc dán link ảnh (/uploads/... hoặc https://...) rồi bấm + Thêm link">
+              <button type="button" class="btn btn-outline btn-sm" id="addGalleryUrlBtn">+ Thêm link</button>
+            </div>
+            <div class="admin-gallery-grid" id="prodGalleryList"></div>
+          </div>
+
+          <div class="field">
+            <div class="admin-section-bar">
+              <label style="margin:0;">Phân loại / Tùy chọn sản phẩm (Màu sắc, Phiên bản, Dung lượng...)</label>
+              <div class="admin-preset-btns">
+                <button type="button" class="btn btn-outline btn-sm" id="addColorGroupBtn">+ Màu sắc</button>
+                <button type="button" class="btn btn-outline btn-sm" id="addVersionGroupBtn">+ Phiên bản</button>
+                <button type="button" class="btn btn-outline btn-sm" id="addCustomGroupBtn">+ Nhóm khác</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--text-on-light-muted);">
+              Để trống Giá riêng nếu dùng theo giá bán khuyến mãi; có thể chọn hoặc tải ảnh riêng cho từng màu/phiên bản.
+            </div>
+            <div class="admin-variants-builder" id="prodVariantsBuilder"></div>
           </div>
 
           <div class="checkbox-row">
@@ -450,6 +480,6 @@
   <!-- Top-Right New Order Push Notifications -->
   <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
 
-  <script type="module" src="/js/admin.js?v=4"></script>
+  <script type="module" src="/js/admin.js?v=5"></script>
 </body>
 </html>
