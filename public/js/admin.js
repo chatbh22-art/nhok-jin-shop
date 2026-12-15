@@ -347,7 +347,10 @@ function renderProductsTable() {
               <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}">
               <div>
                 <div style="font-weight:700;">${escapeHtml(p.name)}</div>
-                <div class="mono" style="font-size:12px;color:var(--text-on-light-muted);">${escapeHtml(p.sku)}</div>
+                <div class="mono" style="font-size:12px;color:var(--text-on-light-muted);">
+                  ${escapeHtml(p.sku)}
+                  <a href="/san-pham/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener" style="font-size:11.5px;color:#4b5563;text-decoration:underline;margin-left:6px;font-family:var(--font-sans);">🔗 Link SEO</a>
+                </div>
               </div>
             </div>
           </td>

@@ -25,6 +25,10 @@ services:
     # - ADMIN_PATH: đường dẫn bí mật chỉ mình bạn biết (ví dụ: /quan-tri-rieng-nj-2026). Mặc định /nj-portal-quan-tri
     # - ADMIN_DEFAULT_PASSWORD: mật khẩu admin khởi tạo lần đầu
     #
+    # Tùy chọn SEO Google (miễn phí):
+    # - SITE_URL: URL gốc chính thức (VD: https://nhokjinshop.vn hoặc https://nhok-jin-shop.onrender.com)
+    # - GOOGLE_SITE_VERIFICATION: mã xác minh HTML tag từ Google Search Console
+    #
     # Hoặc nếu nâng cấp lên gói Starter (trả phí) và muốn lưu SQLite trực tiếp trên ổ cứng Render:
     # hãy bỏ comment phần disk bên dưới và đổi DB_PATH thành /var/data/nhok-jin-shop.sqlite:
     # disk:

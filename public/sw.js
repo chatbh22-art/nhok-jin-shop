@@ -1,12 +1,12 @@
 'use strict';
 
-const CACHE_NAME = 'nj-shop-static-v2';
+const CACHE_NAME = 'nj-shop-static-v3';
 const PRECACHE_URLS = [
   '/offline.html',
-  '/css/tokens.css?v=2',
-  '/css/store.css?v=2',
-  '/css/admin.css?v=2',
-  '/css/verify.css?v=2',
+  '/css/tokens.css?v=3',
+  '/css/store.css?v=3',
+  '/css/admin.css?v=3',
+  '/css/verify.css?v=3',
   '/js/utils.js',
   '/js/pwa.js',
   '/images/logo.jpg',

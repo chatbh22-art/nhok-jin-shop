@@ -198,7 +198,7 @@ function renderFlashSale() {
             <span class="badge-corner-right">⚡ DEAL HOT</span>
             <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy">
           </div>
-          <h3 class="flash-name" data-open-detail="${p.id}">${escapeHtml(p.name)}</h3>
+          <h3 class="flash-name"><a href="/san-pham/${encodeURIComponent(p.slug)}">${escapeHtml(p.name)}</a></h3>
           <div class="flash-prices">
             <span class="flash-sale-price tabular">${formatVND(p.sale_price)}</span>
             ${
@@ -298,6 +298,7 @@ function renderCatalog(products) {
     .map((p) => {
       const stockClass = p.stock === 0 ? 'stock-out' : p.stock <= 5 ? 'stock-low' : 'stock-ok';
       const stockText = p.stock === 0 ? 'Hết hàng' : p.stock <= 5 ? `Còn ${p.stock} chiếc` : `Sẵn kho (${p.stock})`;
+      const slugUrl = `/san-pham/${encodeURIComponent(p.slug)}`;
       return `
         <article class="product-card">
           <div class="product-thumb" data-open-detail="${p.id}">
@@ -310,7 +311,7 @@ function renderCatalog(products) {
             <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" loading="lazy">
           </div>
           <div class="product-cat-label">${escapeHtml(p.category_icon)} ${escapeHtml(p.category_name)}</div>
-          <h3 class="product-title" data-open-detail="${p.id}">${escapeHtml(p.name)}</h3>
+          <h3 class="product-title"><a href="${slugUrl}">${escapeHtml(p.name)}</a></h3>
           <p class="product-short-desc">${escapeHtml(p.short_desc)}</p>
           <div class="product-meta-row">
             <span class="rating-pill tabular">★ ${Number(p.rating).toFixed(1)} · Đã bán ${p.sold_count}</span>
@@ -325,7 +326,7 @@ function renderCatalog(products) {
             }
           </div>
           <div class="product-actions">
-            <button type="button" class="btn btn-outline btn-sm" data-open-detail="${p.id}">Chi tiết</button>
+            <a href="${slugUrl}" class="btn btn-outline btn-sm">Chi tiết</a>
             <button type="button" class="btn btn-promo btn-sm" data-add-cart="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>
               ${p.stock <= 0 ? 'Hết hàng' : '+ Thêm vào giỏ'}
             </button>
@@ -628,6 +629,10 @@ async function openProductModal(idOrSlug) {
               Mua ngay COD
             </button>
           </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <a href="/san-pham/${encodeURIComponent(p.slug)}" class="btn btn-outline btn-sm">🔗 Mở trang sản phẩm</a>
+            <button type="button" class="btn btn-outline btn-sm" id="detailCopyLinkBtn">📋 Sao chép link</button>
+          </div>
 
           ${
             specsRows
@@ -661,6 +666,10 @@ async function openProductModal(idOrSlug) {
       await addToCart(p, qty, { openDrawer: false });
       closeProductModal();
       openCheckoutModal();
+    };
+    document.getElementById('detailCopyLinkBtn').onclick = () => {
+      const url = `${window.location.origin}/san-pham/${encodeURIComponent(p.slug)}`;
+      copyToClipboard(url, 'đường dẫn sản phẩm');
     };
   } catch (err) {
     body.innerHTML = `<p style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
@@ -949,7 +958,7 @@ function bindEvents() {
     }
 
     const detailEl = e.target.closest('[data-open-detail]');
-    if (detailEl) {
+    if (detailEl && !e.target.closest('a')) {
       openProductModal(detailEl.getAttribute('data-open-detail'));
       return;
     }
@@ -1102,15 +1111,237 @@ function bindEvents() {
   }
 }
 
+function initInlineBotGuard() {
+  const backdrop = document.getElementById('botVerifyModalBackdrop');
+  if (!backdrop) return;
+
+  const closeBtn = document.getElementById('inlineVerifyCloseBtn');
+  const hpInput = document.getElementById('inlineHpWebsite');
+  const sliderBox = document.getElementById('inlineSliderBox');
+  const mathBox = document.getElementById('inlineMathBox');
+  const toggleBtn = document.getElementById('inlineToggleModeBtn');
+  const statusBox = document.getElementById('inlineVerifyStatus');
+  const track = document.getElementById('inlineSliderTrack');
+  const fill = document.getElementById('inlineSliderFill');
+  const zone = document.getElementById('inlineSliderTargetZone');
+  const hint = document.getElementById('inlineSliderHint');
+  const handle = document.getElementById('inlineSliderHandle');
+  const refreshSliderBtn = document.getElementById('inlineRefreshSliderBtn');
+  const refreshMathBtn = document.getElementById('inlineRefreshMathBtn');
+  const mathSvgHolder = document.getElementById('inlineMathSvgHolder');
+  const mathForm = document.getElementById('inlineMathForm');
+  const mathInput = document.getElementById('inlineMathInput');
+
+  let activeResolver = null;
+  let currentChallenge = null;
+  let mathMode = false;
+  let submitting = false;
+  let dragging = false;
+  let dragTrace = [];
+  let currentPct = 0;
+
+  const setStatus = (msg, type = 'error') => {
+    if (!msg) {
+      statusBox.style.display = 'none';
+      return;
+    }
+    statusBox.textContent = msg;
+    statusBox.className = `inline-verify-status ${type === 'success' ? 'is-success' : 'is-error'}`;
+    statusBox.style.display = 'block';
+  };
+
+  const updateVisual = (pct) => {
+    const maxLeft = Math.max(1, track.clientWidth - handle.offsetWidth - 6);
+    const clamped = Math.max(0, Math.min(100, pct));
+    const pxLeft = 3 + (clamped / 100) * maxLeft;
+    handle.style.left = `${pxLeft}px`;
+    handle.setAttribute('aria-valuenow', String(Math.round(clamped)));
+    fill.style.width = `${pxLeft + handle.offsetWidth / 2}px`;
+  };
+
+  const placeZone = (targetPct) => {
+    const maxLeft = Math.max(1, track.clientWidth - handle.offsetWidth - 6);
+    const centerPx = 3 + (targetPct / 100) * maxLeft + handle.offsetWidth / 2;
+    zone.style.left = `${centerPx}px`;
+  };
+
+  const resetSlider = () => {
+    currentPct = 0;
+    dragTrace = [];
+    handle.classList.remove('is-dragging', 'is-verified');
+    handle.textContent = '→';
+    hint.style.opacity = '1';
+    updateVisual(0);
+  };
+
+  const closeModal = (result) => {
+    backdrop.classList.remove('is-open');
+    backdrop.setAttribute('aria-hidden', 'true');
+    dragging = false;
+    if (activeResolver) {
+      const resolve = activeResolver;
+      activeResolver = null;
+      resolve(Boolean(result));
+    }
+  };
+
+  const loadChallenge = async () => {
+    setStatus('');
+    resetSlider();
+    try {
+      const res = await fetch('/api/bot-guard/challenge', {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Không thể tải thử thách xác minh.');
+      currentChallenge = data;
+      placeZone(data.targetPercent);
+      mathSvgHolder.innerHTML = data.mathSvg || '';
+      mathInput.value = '';
+    } catch (err) {
+      setStatus(err.message, 'error');
+    }
+  };
+
+  const submitChallenge = async (payload) => {
+    if (submitting || !currentChallenge) return;
+    submitting = true;
+    setStatus('');
+    try {
+      const res = await fetch('/api/bot-guard/verify', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: currentChallenge.challengeId,
+          website: hpInput.value,
+          next: '/',
+          ...payload
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || 'Xác minh chưa thành công, vui lòng thử lại.', 'error');
+        await loadChallenge();
+        return;
+      }
+      handle.classList.add('is-verified');
+      handle.textContent = '✓';
+      setStatus('Xác minh thành công! Đang tiếp tục...', 'success');
+      setTimeout(() => closeModal(true), 320);
+    } catch {
+      setStatus('Lỗi kết nối máy chủ. Vui lòng thử lại.', 'error');
+      await loadChallenge();
+    } finally {
+      submitting = false;
+    }
+  };
+
+  const computePct = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    const usable = Math.max(1, rect.width - handle.offsetWidth - 6);
+    const rel = clientX - rect.left - handle.offsetWidth / 2 - 3;
+    return Math.max(0, Math.min(100, (rel / usable) * 100));
+  };
+
+  handle.addEventListener('pointerdown', (e) => {
+    if (submitting || !currentChallenge) return;
+    dragging = true;
+    dragTrace = [0];
+    handle.classList.add('is-dragging');
+    handle.setPointerCapture(e.pointerId);
+    hint.style.opacity = '0.35';
+    currentPct = computePct(e.clientX);
+    dragTrace.push(Math.round(currentPct));
+    updateVisual(currentPct);
+  });
+
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    currentPct = computePct(e.clientX);
+    dragTrace.push(Math.round(currentPct));
+    updateVisual(currentPct);
+  });
+
+  handle.addEventListener('pointerup', async () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('is-dragging');
+    dragTrace.push(Math.round(currentPct));
+    if (currentPct < 10) {
+      resetSlider();
+      return;
+    }
+    await submitChallenge({
+      mode: 'slider',
+      position: Math.round(currentPct),
+      trace: dragTrace.slice(0, 80)
+    });
+  });
+
+  handle.addEventListener('pointercancel', () => {
+    dragging = false;
+    resetSlider();
+  });
+
+  refreshSliderBtn.addEventListener('click', loadChallenge);
+  refreshMathBtn.addEventListener('click', loadChallenge);
+  toggleBtn.addEventListener('click', () => {
+    mathMode = !mathMode;
+    sliderBox.style.display = mathMode ? 'none' : 'block';
+    mathBox.style.display = mathMode ? 'block' : 'none';
+    toggleBtn.textContent = mathMode ? 'Quay lại kéo thanh trượt' : 'Dùng xác minh phép tính';
+    setStatus('');
+    if (mathMode) mathInput.focus();
+  });
+
+  mathForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ans = mathInput.value.trim();
+    if (!ans) {
+      setStatus('Vui lòng nhập đáp án phép tính.', 'error');
+      return;
+    }
+    await submitChallenge({ mode: 'math', answer: Number(ans) });
+  });
+
+  closeBtn.addEventListener('click', () => closeModal(false));
+  backdrop.addEventListener('click', (e) => {
+    if (e.target.id === 'botVerifyModalBackdrop') closeModal(false);
+  });
+
+  window.__njRequestHumanVerify = () =>
+    new Promise((resolve) => {
+      if (activeResolver) {
+        activeResolver(false);
+      }
+      activeResolver = resolve;
+      mathMode = false;
+      sliderBox.style.display = 'block';
+      mathBox.style.display = 'none';
+      toggleBtn.textContent = 'Dùng xác minh phép tính';
+      backdrop.classList.add('is-open');
+      backdrop.setAttribute('aria-hidden', 'false');
+      loadChallenge();
+    });
+}
+
 async function initStorefront() {
   initPwa({
     appTitle: 'Nhok Jin Shop',
     appSubtitle: 'Mua sắm điện tử & gia dụng COD',
     iconUrl: '/images/icons/shop-192.png'
   });
+  initInlineBotGuard();
   startFlashCountdown();
   bindEvents();
   renderCart();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialQuery = (urlParams.get('q') || '').trim();
+  const shouldOpenCart = urlParams.get('cart') === '1';
+  const shouldOpenCheckout = urlParams.get('checkout') === '1';
 
   try {
     const [catRes, allRes, flashRes, voucherRes] = await Promise.all([
@@ -1130,6 +1361,28 @@ async function initStorefront() {
     renderCategoryTabs();
     renderCatalog(state.allProducts);
     renderVouchers();
+
+    if (initialQuery) {
+      const searchInput = document.getElementById('storeSearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (searchInput) searchInput.value = initialQuery;
+      if (clearBtn) clearBtn.classList.add('is-visible');
+      state.searchQuery = initialQuery;
+      await loadCatalogProducts();
+      document.getElementById('san-pham')?.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    if (shouldOpenCheckout && state.cart.length > 0) {
+      openCheckoutModal();
+      urlParams.delete('checkout');
+      const qs = urlParams.toString();
+      window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    } else if (shouldOpenCart) {
+      openCartDrawer();
+      urlParams.delete('cart');
+      const qs = urlParams.toString();
+      window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    }
   } catch (err) {
     showToast(`Không thể tải dữ liệu cửa hàng: ${err.message}`, 'error');
   }

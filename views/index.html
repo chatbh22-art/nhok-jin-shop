@@ -16,8 +16,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=2">
-  <link rel="stylesheet" href="/css/store.css?v=2">
+  <link rel="stylesheet" href="/css/tokens.css?v=3">
+  <link rel="stylesheet" href="/css/store.css?v=3">
+<!-- __SEO_HEAD__ -->
 </head>
 <body>
   <!-- Promotional Topbar -->
@@ -216,7 +217,7 @@
           <button type="button" class="btn btn-outline btn-sm" id="resetFiltersBtn" style="display:none;">Đặt lại bộ lọc</button>
         </div>
 
-        <div class="product-grid" id="productGrid"></div>
+        <div class="product-grid" id="productGrid"><!-- __SSR_PRODUCTS__ --></div>
       </div>
     </section>
 
@@ -473,6 +474,56 @@
         <button type="button" class="modal-close" id="closeSuccessModalBtn" aria-label="Đóng thông báo">✕</button>
       </div>
       <div class="modal-body" id="orderSuccessBody"></div>
+    </div>
+  </div>
+
+  <!-- In-page Anti-Bot Verification Modal (for COD Order & Order Tracking) -->
+  <div class="modal-backdrop" id="botVerifyModalBackdrop" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-sm inline-verify-dialog" role="dialog" aria-modal="true" aria-labelledby="inlineVerifyTitle">
+      <div class="modal-header inline-verify-header">
+        <h2 class="modal-title" id="inlineVerifyTitle" style="color:#ffffff;">🛡️ Xác minh bảo mật nhanh</h2>
+        <button type="button" class="modal-close inline-verify-close" id="inlineVerifyCloseBtn" aria-label="Đóng xác minh">✕</button>
+      </div>
+      <div class="modal-body inline-verify-body">
+        <p class="inline-verify-lead">
+          Vui lòng xác minh bạn không phải robot để gửi đơn hàng COD hoặc tra cứu đơn hàng an toàn (dữ liệu bạn đã nhập vẫn được giữ nguyên).
+        </p>
+        <input type="text" class="hp-field" id="inlineHpWebsite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
+
+        <div class="inline-verify-box" id="inlineSliderBox">
+          <div class="inline-verify-head">
+            <span>Kéo thanh trượt vào vùng đánh dấu</span>
+            <button type="button" class="inline-verify-link" id="inlineRefreshSliderBtn">↻ Đổi vị trí</button>
+          </div>
+          <div class="inline-slider-track" id="inlineSliderTrack">
+            <div class="inline-slider-fill" id="inlineSliderFill"></div>
+            <div class="inline-slider-target" id="inlineSliderTargetZone"></div>
+            <span class="inline-slider-hint" id="inlineSliderHint">Kéo → vào ô nét đứt</span>
+            <div class="inline-slider-handle" id="inlineSliderHandle" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Thanh trượt xác minh">→</div>
+          </div>
+        </div>
+
+        <div class="inline-verify-box" id="inlineMathBox" style="display:none;">
+          <div class="inline-verify-head">
+            <span>Nhập kết quả phép tính sau</span>
+            <button type="button" class="inline-verify-link" id="inlineRefreshMathBtn">↻ Đổi phép tính</button>
+          </div>
+          <form id="inlineMathForm" style="display:flex;flex-direction:column;gap:12px;">
+            <div id="inlineMathSvgHolder" style="display:flex;justify-content:center;"></div>
+            <div style="display:flex;gap:10px;">
+              <input type="number" inputmode="numeric" class="input inline-verify-input" id="inlineMathInput" placeholder="Đáp án..." required>
+              <button type="submit" class="btn btn-promo" id="inlineMathSubmitBtn">Xác nhận</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="inline-verify-status" id="inlineVerifyStatus" style="display:none;" role="alert"></div>
+
+        <div class="inline-verify-foot">
+          <span style="font-size:12px;color:var(--text-on-dark-muted);">Bảo vệ chống spam COD · Nhok Jin Shop</span>
+          <button type="button" class="inline-verify-link" id="inlineToggleModeBtn">Dùng xác minh phép tính</button>
+        </div>
+      </div>
     </div>
   </div>
 

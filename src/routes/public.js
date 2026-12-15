@@ -112,8 +112,11 @@ async function attachOrderItems(db, orders) {
   return results;
 }
 
-function createPublicRouter(db) {
+function createPublicRouter(db, options = {}) {
   const router = express.Router();
+  const protectAction = options.requireHumanApi
+    ? options.requireHumanApi(db)
+    : (_req, _res, next) => next();
 
   router.get(
     '/health',
@@ -262,6 +265,7 @@ function createPublicRouter(db) {
 
   router.post(
     '/orders',
+    protectAction,
     asyncHandler(async (req, res) => {
       const customerName = String(req.body?.customer_name || '').trim();
       const customerPhone = normalizePhone(req.body?.customer_phone);
@@ -442,6 +446,7 @@ function createPublicRouter(db) {
 
   router.get(
     '/orders/track',
+    protectAction,
     asyncHandler(async (req, res) => {
       const rawQuery = String(req.query.q || '').trim();
       if (rawQuery.length < 6) {

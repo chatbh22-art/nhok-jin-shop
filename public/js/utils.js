@@ -65,6 +65,16 @@ export async function apiFetch(url, options = {}) {
 
   if (!res.ok) {
     if (res.status === 403 && data && data.require_verification && typeof window !== 'undefined') {
+      if (typeof window.__njRequestHumanVerify === 'function' && !options._retriedAfterVerify) {
+        const verified = await window.__njRequestHumanVerify();
+        if (verified) {
+          return apiFetch(url, { ...options, _retriedAfterVerify: true });
+        }
+        const cancelErr = new Error('Vui lòng hoàn tất xác minh bảo mật để tiếp tục.');
+        cancelErr.status = 403;
+        cancelErr.data = data;
+        throw cancelErr;
+      }
       const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
       window.location.replace(`/verify?next=${nextUrl}`);
     }

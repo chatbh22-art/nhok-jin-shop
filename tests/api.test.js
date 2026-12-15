@@ -86,22 +86,64 @@ test('0. Anti-bot gate, clean empty store start, normalizeTursoUrl, and hidden /
   assert.equal(health.data.storage, 'local');
   assert.match(health.data.node, /^v22\./);
 
-  // Unverified visitor redirected to /verify
-  const unverifiedPage = await reqJson('/', { useHuman: false });
-  assert.equal(unverifiedPage.status, 302);
-  assert.equal(unverifiedPage.headers.get('location'), '/verify?next=%2F');
+  // Storefront root, robots.txt, sitemap.xml, and read-only catalog APIs are open for Googlebot
+  const crawlHome = await reqJson('/', { useHuman: false });
+  assert.equal(crawlHome.status, 200);
+  assert.match(crawlHome.data, /rel="canonical"/);
+  assert.match(crawlHome.data, /property="og:title"/);
+  assert.match(crawlHome.data, /application\/ld\+json/);
+  assert.match(crawlHome.data, /"@type":"Store"/);
+  assert.equal(crawlHome.data.includes('/admin'), false);
+  assert.equal(crawlHome.data.includes('Quản trị'), false);
+  assert.equal(crawlHome.data.includes('Tai nghe Bluetooth Nhok Jin Pro X ANC'), false);
+  assert.equal(crawlHome.data.includes('NJ-20261214-1001'), false);
+  assert.equal(crawlHome.data.includes('/images/products/'), false);
+
+  const robotsRes = await reqJson('/robots.txt', { useHuman: false });
+  assert.equal(robotsRes.status, 200);
+  assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/);
+  assert.match(robotsRes.data, /Allow: \/san-pham\//);
+  assert.match(robotsRes.data, /Sitemap: http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml/);
+  assert.equal(robotsRes.data.includes('/nj-portal-quan-tri'), false);
+
+  const sitemapRes = await reqJson('/sitemap.xml', { useHuman: false });
+  assert.equal(sitemapRes.status, 200);
+  assert.match(sitemapRes.headers.get('content-type') || '', /application\/xml/);
+  assert.match(sitemapRes.data, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(sitemapRes.data, /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc>/);
+
+  const openProducts = await reqJson('/api/products', { useHuman: false });
+  assert.equal(openProducts.status, 200);
+  assert.equal(openProducts.data.products.length, 0);
+
+  // Unverified visitor to private admin portal is redirected to /verify
+  const unverifiedAdmin = await reqJson('/nj-portal-quan-tri', { useHuman: false });
+  assert.equal(unverifiedAdmin.status, 302);
+  assert.equal(unverifiedAdmin.headers.get('location'), '/verify?next=%2Fnj-portal-quan-tri');
 
   const verifyPage = await reqJson('/verify', { useHuman: false });
   assert.equal(verifyPage.status, 200);
   assert.match(verifyPage.data, /Xác minh bảo mật/);
 
-  // Unverified API request blocked with 403
-  const blockedApi = await reqJson('/api/products', { useHuman: false });
-  assert.equal(blockedApi.status, 403);
-  assert.equal(blockedApi.data.require_verification, true);
+  // Unverified spam-sensitive requests (COD order submit, order track, admin API) blocked with 403
+  const blockedOrder = await reqJson('/api/orders', {
+    useHuman: false,
+    method: 'POST',
+    body: { customer_name: 'Bot', items: [] }
+  });
+  assert.equal(blockedOrder.status, 403);
+  assert.equal(blockedOrder.data.require_verification, true);
 
-  // Tampered cookie rejected
-  const tamperedRes = await reqJson('/api/products', {
+  const blockedTrack = await reqJson('/api/orders/track?q=NJ-TEST123', { useHuman: false });
+  assert.equal(blockedTrack.status, 403);
+  assert.equal(blockedTrack.data.require_verification, true);
+
+  const blockedAdminApi = await reqJson('/api/admin/stats', { useHuman: false });
+  assert.equal(blockedAdminApi.status, 403);
+  assert.equal(blockedAdminApi.data.require_verification, true);
+
+  // Tampered cookie rejected on protected tracking & admin APIs
+  const tamperedRes = await reqJson('/api/orders/track?q=NJ-TEST123', {
     useHuman: false,
     cookie:
       'nj_human_verified=9999999999999.0000000000000000000000000000000000000000000000000000000000000000'
@@ -642,7 +684,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v2/);
+  assert.match(swRes.data, /nj-shop-static-v3/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -692,4 +734,47 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
     customApp.locals.close();
     fs.rmSync(customDir, { recursive: true, force: true });
   }
+});
+
+test('9. SEO SSR product pages (/san-pham/:slug), Schema.org Product JSON-LD, dynamic sitemap.xml, and clean 404', async () => {
+  // Homepage SSR contains active product links and ItemList schema for Googlebot
+  const ssrHome = await reqJson('/', { useHuman: false });
+  assert.equal(ssrHome.status, 200);
+  assert.ok(ssrHome.data.includes(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`));
+  assert.ok(ssrHome.data.includes(earbudsProd.name));
+  assert.match(ssrHome.data, /"@type":"ItemList"/);
+
+  // Individual product page renders complete SSR SEO HTML, Open Graph, and Schema.org Product
+  const slugPath = `/san-pham/${encodeURIComponent(earbudsProd.slug)}`;
+  const pdpRes = await reqJson(slugPath, { useHuman: false });
+  assert.equal(pdpRes.status, 200);
+  assert.match(pdpRes.headers.get('content-type') || '', /text\/html/);
+  assert.ok(pdpRes.data.includes(`<title>${earbudsProd.name}`));
+  assert.ok(pdpRes.data.includes(`<link rel="canonical" href="${baseUrl}${slugPath}">`));
+  assert.match(pdpRes.data, /property="og:type" content="product"/);
+  assert.match(pdpRes.data, /property="og:image" content="http:\/\/127\.0\.0\.1:\d+\//);
+  assert.match(pdpRes.data, /"@type":"Product"/);
+  assert.match(pdpRes.data, /"priceCurrency":"VND"/);
+  assert.match(pdpRes.data, /"@type":"BreadcrumbList"/);
+  assert.ok(pdpRes.data.includes(earbudsProd.sku));
+  assert.ok(pdpRes.data.includes(`/san-pham/${encodeURIComponent(ganChargerProd.slug)}`));
+
+  // Numeric ID route redirects permanently (301) to canonical slug URL
+  const idRedirect = await reqJson(`/san-pham/${earbudsProd.id}`, { useHuman: false });
+  assert.equal(idRedirect.status, 301);
+  assert.equal(idRedirect.headers.get('location'), slugPath);
+
+  // Sitemap dynamically includes active products
+  const sitemap = await reqJson('/sitemap.xml', { useHuman: false });
+  assert.equal(sitemap.status, 200);
+  assert.ok(sitemap.data.includes(`<loc>${baseUrl}${slugPath}</loc>`));
+
+  // Missing product and unknown paths return real HTTP 404 with noindex (no soft-404)
+  const missingProd = await reqJson('/san-pham/khong-ton-tai-999', { useHuman: false });
+  assert.equal(missingProd.status, 404);
+  assert.match(missingProd.data, /noindex/);
+
+  const unknownRoute = await reqJson('/duong-dan-khong-ton-tai', { useHuman: false });
+  assert.equal(unknownRoute.status, 404);
+  assert.match(unknownRoute.data, /noindex/);
 });

@@ -5,8 +5,16 @@ const path = require('path');
 const express = require('express');
 const { initDb } = require('./src/db');
 const { asyncHandler } = require('./src/utils/helpers');
-const { createPublicRouter } = require('./src/routes/public');
+const { createPublicRouter, formatProductRow } = require('./src/routes/public');
 const { createAdminRouter } = require('./src/routes/admin');
+const {
+  resolveSiteOrigin,
+  renderRobotsTxt,
+  renderSitemapXml,
+  renderHomePageHtml,
+  renderProductPageHtml,
+  renderNotFoundPageHtml
+} = require('./src/seo');
 const {
   sanitizeNextUrl,
   isHumanVerified,
@@ -32,6 +40,10 @@ function resolveAdminPath(customPath) {
     lower.startsWith('/admin/') ||
     lower === '/admin.html' ||
     lower === '/verify' ||
+    lower === '/robots.txt' ||
+    lower === '/sitemap.xml' ||
+    lower === '/san-pham' ||
+    lower.startsWith('/san-pham/') ||
     lower === '/api' ||
     lower.startsWith('/api/') ||
     lower === '/uploads' ||
@@ -54,8 +66,27 @@ async function createApp(customDbPath, options = {}) {
   const publicDir = path.join(__dirname, 'public');
   const viewsDir = path.join(__dirname, 'views');
   const adminHtmlTemplate = fs.readFileSync(path.join(viewsDir, 'admin.html'), 'utf8');
+  const indexHtmlTemplate = fs.readFileSync(path.join(viewsDir, 'index.html'), 'utf8');
 
-  // 1. Always-open Render health check
+  // 1. Always-open Render health check & dynamic SEO metadata endpoints
+  app.get('/robots.txt', (req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(renderRobotsTxt(resolveSiteOrigin(req)));
+  });
+
+  app.get(
+    '/sitemap.xml',
+    asyncHandler(async (req, res) => {
+      const products = await db.all(
+        'SELECT slug, updated_at, created_at FROM products WHERE is_active = 1 ORDER BY updated_at DESC, id DESC'
+      );
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(renderSitemapXml(resolveSiteOrigin(req), products));
+    })
+  );
+
   app.get(
     '/api/health',
     asyncHandler(async (_req, res) => {
@@ -171,24 +202,92 @@ async function createApp(customDbPath, options = {}) {
     res.status(404).json({ error: 'Manifest không tồn tại.' });
   });
 
-  // 7. Protected public & admin REST APIs
+  // 7. Protected admin & action endpoints, open read-only catalog APIs for SEO
   app.use('/api/admin', requireHumanApi(db), createAdminRouter(db));
-  app.use('/api', requireHumanApi(db), createPublicRouter(db));
+  app.use('/api', createPublicRouter(db, { requireHumanApi }));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint không tồn tại.' });
   });
 
-  // 8. Protected Storefront HTML routes
-  app.get(['/', '/index.html'], requireHumanPage(db), (_req, res) => {
-    res.sendFile(path.join(viewsDir, 'index.html'));
-  });
+  // 8. Crawlable SSR Storefront & Product SEO Pages (Googlebot-friendly)
+  app.get(
+    ['/', '/index.html'],
+    asyncHandler(async (req, res) => {
+      const origin = resolveSiteOrigin(req);
+      const rows = await db.all(`
+        SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        WHERE p.is_active = 1
+        ORDER BY p.is_featured DESC, p.is_flash_sale DESC, p.sold_count DESC, p.id DESC
+        LIMIT 24
+      `);
+      const products = rows.map(formatProductRow);
+      const html = renderHomePageHtml(indexHtmlTemplate, origin, products);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      res.send(html);
+    })
+  );
 
-  app.get('*', requireHumanPage(db), (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+  app.get(
+    '/san-pham/:idOrSlug',
+    asyncHandler(async (req, res) => {
+      const origin = resolveSiteOrigin(req);
+      const key = String(req.params.idOrSlug || '').trim();
+      const numericId = /^\d+$/.test(key) ? Number(key) : -1;
+      const row = await db.get(
+        `
+        SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        WHERE p.is_active = 1 AND (p.id = ? OR p.slug = ?)
+        LIMIT 1
+      `,
+        [numericId, key]
+      );
+
+      if (!row) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+        return res.status(404).send(renderNotFoundPageHtml(origin));
+      }
+
+      if (/^\d+$/.test(key) && row.slug && row.slug !== key) {
+        return res.redirect(301, `/san-pham/${encodeURIComponent(row.slug)}`);
+      }
+
+      const product = formatProductRow(row);
+      const relatedRows = await db.all(
+        `
+        SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
+        FROM products p
+        JOIN categories c ON c.id = p.category_id
+        WHERE p.is_active = 1 AND p.id != ?
+        ORDER BY CASE WHEN p.category_id = ? THEN 0 ELSE 1 END,
+                 p.is_featured DESC,
+                 p.sold_count DESC,
+                 p.id DESC
+        LIMIT 4
+      `,
+        [product.id, product.category_id]
+      );
+      const relatedProducts = relatedRows.map(formatProductRow);
+
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      return res.send(renderProductPageHtml(origin, product, relatedProducts));
+    })
+  );
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
       return next();
     }
-    return res.sendFile(path.join(viewsDir, 'index.html'));
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+    return res.status(404).send(renderNotFoundPageHtml(resolveSiteOrigin(req)));
   });
 
   app.use((err, _req, res, _next) => {
