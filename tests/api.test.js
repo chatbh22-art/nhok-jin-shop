@@ -642,7 +642,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v1/);
+  assert.match(swRes.data, /nj-shop-static-v2/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);

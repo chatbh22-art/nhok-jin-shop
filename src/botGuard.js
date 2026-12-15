@@ -130,7 +130,7 @@ function buildMathSvg(a, b) {
     const x = 22 + idx * 31 + crypto.randomInt(-2, 3);
     const y = 36 + crypto.randomInt(-3, 4);
     const rot = crypto.randomInt(-11, 12);
-    const fill = ch === '?' ? '#FF6A4D' : '#F4F5F8';
+    const fill = ch === '?' ? '#D3D3D1' : '#F4F5F8';
     charsSvg += `<text x="${x}" y="${y}" fill="${fill}" font-family="monospace" font-weight="800" font-size="25" transform="rotate(${rot} ${x} ${y})">${ch}</text>`;
   });
 
@@ -145,7 +145,7 @@ function buildMathSvg(a, b) {
   for (let i = 0; i < 14; i++) {
     const cx = crypto.randomInt(8, 172);
     const cy = crypto.randomInt(6, 50);
-    noise += `<circle cx="${cx}" cy="${cy}" r="1.2" fill="rgba(255,77,46,0.35)"/>`;
+    noise += `<circle cx="${cx}" cy="${cy}" r="1.2" fill="rgba(194,194,188,0.35)"/>`;
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="56" viewBox="0 0 180 56" role="img" aria-label="Phép tính xác minh"><rect width="180" height="56" rx="10" fill="#181A1F" stroke="rgba(214,219,226,0.22)"/>${noise}${charsSvg}</svg>`;

@@ -52,7 +52,8 @@
 }
 
 .login-card .input:focus {
-  border-color: var(--promo);
+  border-color: var(--silver-light);
+  box-shadow: 0 0 0 3px rgba(211, 211, 209, 0.2);
   background-color: var(--surface-dark-3);
 }
 
@@ -142,9 +143,10 @@
 }
 
 .sidebar-btn.is-active {
-  background-color: var(--promo);
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(255, 77, 46, 0.28);
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 4px 14px rgba(10, 12, 16, 0.28);
 }
 
 .sidebar-footer {
@@ -328,7 +330,7 @@
 .cat-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background-color: var(--promo);
+  background: linear-gradient(90deg, #8b8d87, #c2c2bc);
 }
 
 .mini-list {
@@ -615,7 +617,7 @@
 }
 
 .admin-bottom-btn.is-active {
-  color: #ff6a4d;
+  color: #e4e4e0;
 }
 
 .admin-bottom-icon {
@@ -631,8 +633,9 @@
   height: 17px;
   padding-inline: 4px;
   border-radius: 999px;
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
   font-size: 10px;
   font-weight: 800;
   display: none;

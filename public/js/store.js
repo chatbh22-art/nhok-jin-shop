@@ -733,7 +733,7 @@ function showOrderSuccessModal(order) {
         <button type="button" class="btn btn-outline btn-sm" id="copyCreatedCodeBtn" style="margin-top:8px;">Sao chép mã đơn</button>
       </div>
       <div style="text-align:left;font-size:13.5px;display:flex;flex-direction:column;gap:6px;margin-bottom:18px;">
-        <div><strong>Số tiền thanh toán COD:</strong> <span class="tabular" style="color:var(--promo);font-weight:800;">${formatVND(order.total_amount)}</span></div>
+        <div><strong>Số tiền thanh toán COD:</strong> <span class="tabular" style="color:var(--promo-text-light);font-weight:800;">${formatVND(order.total_amount)}</span></div>
         <div><strong>Giao tới:</strong> ${escapeHtml(order.shipping_address)}</div>
         <div><strong>Điện thoại:</strong> <span class="mono">${escapeHtml(order.customer_phone)}</span></div>
       </div>
@@ -888,7 +888,7 @@ async function performOrderTrack(query) {
             <div class="track-items-list">${itemsHtml}</div>
             <div class="track-totals">
               <span>Tạm tính: <strong class="tabular">${formatVND(ord.subtotal)}</strong> · Giảm: <strong class="tabular">${formatVND(ord.discount_amount)}</strong> · Ship: <strong class="tabular">${formatVND(ord.shipping_fee)}</strong></span>
-              <span style="font-size:16px;font-weight:800;color:var(--promo);">Tổng COD: <span class="tabular">${formatVND(ord.total_amount)}</span></span>
+              <span style="font-size:16px;font-weight:800;color:var(--promo-text-light);">Tổng COD: <span class="tabular">${formatVND(ord.total_amount)}</span></span>
             </div>
           </article>
         `;

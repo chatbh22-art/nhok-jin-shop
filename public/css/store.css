@@ -1,9 +1,12 @@
 /* Promo Topbar */
 .promo-topbar {
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border-bottom: 1px solid rgba(21, 23, 28, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 8px 0;
 }
 
@@ -29,20 +32,22 @@
 }
 
 .topbar-code-btn {
-  border: 1px dashed rgba(255, 255, 255, 0.72);
-  background-color: rgba(24, 26, 31, 0.22);
-  color: #ffffff;
+  border: 1px dashed rgba(21, 23, 28, 0.48);
+  background-color: rgba(21, 23, 28, 0.1);
+  color: var(--silver-ink);
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 3px 9px;
   border-radius: 6px;
   cursor: pointer;
-  transition: background-color var(--transition);
+  transition: background-color var(--transition), color var(--transition), border-color var(--transition);
 }
 
 .topbar-code-btn:hover {
-  background-color: rgba(24, 26, 31, 0.45);
+  background-color: var(--bg-dark);
+  color: #f4f5f8;
+  border-color: var(--bg-dark);
 }
 
 /* Sticky Dark Header */
@@ -164,12 +169,18 @@
   height: 30px;
   padding: 0 11px;
   border-radius: 999px;
-  border: 0;
-  background-color: var(--promo);
-  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: background-image var(--transition), filter var(--transition);
+}
+
+.search-submit-btn:hover {
+  background-image: var(--brushed-silver-bg-hover);
 }
 
 .header-nav {
@@ -223,8 +234,9 @@
   height: 22px;
   padding-inline: 6px;
   border-radius: 999px;
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
   font-size: 12px;
   font-weight: 800;
   display: inline-flex;
@@ -261,7 +273,7 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--promo);
+  color: var(--promo-text-dark);
   margin: 0 0 14px;
 }
 
@@ -340,8 +352,11 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: 8px;
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
   font-size: 12px;
   font-weight: 800;
 }
@@ -389,7 +404,7 @@
 .price-sale-lg {
   font-size: 24px;
   font-weight: 800;
-  color: #ff6a4d;
+  color: #e2e2de;
 }
 
 .price-orig-lg {
@@ -421,8 +436,13 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--promo);
+  color: #555a64;
   margin: 0 0 6px;
+}
+
+.flash-band .section-eyebrow,
+.vouchers-band .section-eyebrow {
+  color: var(--promo-text-dark);
 }
 
 .section-title {
@@ -552,7 +572,7 @@
 .flash-sale-price {
   font-size: 17px;
   font-weight: 800;
-  color: #ff6a4d;
+  color: #e2e2de;
 }
 
 .flash-orig-price {
@@ -576,7 +596,7 @@
 .sold-meter-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--promo), var(--amber));
+  background: linear-gradient(90deg, #969891, #dcdcd8);
 }
 
 .sold-meter-text {
@@ -783,7 +803,7 @@
 .product-sale-price {
   font-size: 19px;
   font-weight: 800;
-  color: var(--promo);
+  color: var(--promo-text-light);
 }
 
 .product-orig-price {
@@ -843,9 +863,9 @@
   font-weight: 700;
   padding: 4px 10px;
   border-radius: 7px;
-  background-color: var(--promo-soft);
-  color: #ff7a61;
-  border: 1px dashed rgba(255, 77, 46, 0.55);
+  background-color: rgba(194, 194, 188, 0.15);
+  color: #e2e2de;
+  border: 1px dashed rgba(211, 211, 209, 0.55);
   margin-bottom: 8px;
 }
 
@@ -1020,14 +1040,16 @@
 }
 
 .step-node.is-current {
-  border-color: var(--promo);
-  background-color: var(--promo-soft);
-  color: #9a2410;
+  border-color: #8f918a;
+  background-color: rgba(194, 194, 188, 0.26);
+  color: #181a1f;
 }
 
 .step-node.is-current .step-dot {
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border: 1px solid #8f918a;
 }
 
 .cancelled-banner {
@@ -1245,7 +1267,7 @@
 .cart-item-price {
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--promo);
+  color: var(--promo-text-light);
   margin-bottom: 8px;
 }
 
@@ -1308,8 +1330,9 @@
 }
 
 .voucher-mini-pill:hover {
-  border-color: var(--promo);
-  color: var(--promo);
+  border-color: #7d818a;
+  color: #181a1f;
+  background-color: #e6e7e3;
 }
 
 .summary-lines {
@@ -1526,18 +1549,20 @@
   gap: 6px;
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 77, 46, 0.55);
-  background-color: rgba(255, 77, 46, 0.14);
-  color: #ff9c8a;
+  border: 1px solid rgba(211, 211, 209, 0.52);
+  background-color: rgba(194, 194, 188, 0.14);
+  color: #e2e2de;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color var(--transition), color var(--transition);
+  transition: background-color var(--transition), color var(--transition), border-color var(--transition);
 }
 
 .pwa-install-btn:hover {
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border-color: #d6d6d2;
 }
 
 .app-bottom-nav {
@@ -1573,7 +1598,7 @@
 
 .bottom-nav-item.is-active,
 .bottom-nav-item:hover {
-  color: #ff6a4d;
+  color: #e4e4e0;
 }
 
 .bottom-nav-icon {
@@ -1589,8 +1614,9 @@
   height: 17px;
   padding-inline: 4px;
   border-radius: 999px;
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
   font-size: 10px;
   font-weight: 800;
   display: inline-flex;

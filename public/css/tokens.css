@@ -19,12 +19,53 @@
   --text-on-light: #181a1f;
   --text-on-light-muted: #555d6b;
 
-  /* Metallic Silver & Youthful Promotional Accents */
-  --silver: #d4d8df;
-  --silver-dim: #9ca3af;
-  --promo: #ff4d2e;
-  --promo-hover: #e53b1d;
-  --promo-soft: rgba(255, 77, 46, 0.12);
+  /* Brushed Metallic Silver Accents (matching NJ SHOP Logo & Swatch #C2C2BC) */
+  --silver: #d3d3d1;
+  --silver-dim: #9fa19b;
+  --silver-base: #c2c2bc;
+  --silver-light: #d6d6d2;
+  --silver-mid: #b2b3ac;
+  --silver-deep: #8f918a;
+  --silver-ink: #15171c;
+  --brushed-silver-bg:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.16) 0px,
+      rgba(255, 255, 255, 0.16) 1px,
+      rgba(0, 0, 0, 0.05) 1px,
+      rgba(0, 0, 0, 0.05) 2px,
+      rgba(255, 255, 255, 0.04) 2px,
+      rgba(255, 255, 255, 0.04) 4px
+    ),
+    linear-gradient(
+      135deg,
+      #d6d6d2 0%,
+      #c2c2bc 38%,
+      #b2b3ac 68%,
+      #cecec9 100%
+    );
+  --brushed-silver-bg-hover:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.2) 0px,
+      rgba(255, 255, 255, 0.2) 1px,
+      rgba(0, 0, 0, 0.035) 1px,
+      rgba(0, 0, 0, 0.035) 2px,
+      rgba(255, 255, 255, 0.05) 2px,
+      rgba(255, 255, 255, 0.05) 4px
+    ),
+    linear-gradient(
+      135deg,
+      #e2e2df 0%,
+      #d0d0cb 42%,
+      #bfc0b9 72%,
+      #dcdcd8 100%
+    );
+  --promo: #c2c2bc;
+  --promo-hover: #d3d3d1;
+  --promo-soft: rgba(194, 194, 188, 0.2);
+  --promo-text-dark: #d6d6d2;
+  --promo-text-light: #181a1f;
   --amber: #f59e0b;
   --amber-soft: rgba(245, 158, 11, 0.14);
   --success: #10b981;
@@ -150,14 +191,18 @@ a {
 }
 
 .btn-promo {
-  background-color: var(--promo);
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(255, 77, 46, 0.28);
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border-color: #93958e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58), 0 4px 14px rgba(10, 12, 16, 0.22);
 }
 
 .btn-promo:hover:not(:disabled) {
-  background-color: var(--promo-hover);
-  box-shadow: 0 6px 18px rgba(255, 77, 46, 0.36);
+  background-color: var(--silver-light);
+  background-image: var(--brushed-silver-bg-hover);
+  border-color: #b4b6ae;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 6px 18px rgba(10, 12, 16, 0.28);
 }
 
 .btn-dark {
@@ -243,8 +288,9 @@ a {
 }
 
 .badge-shipping {
-  background-color: var(--promo-soft);
-  color: #c93218;
+  background-color: rgba(176, 178, 172, 0.28);
+  color: #262a33;
+  border: 1px solid rgba(140, 143, 136, 0.42);
 }
 
 .badge-delivered {
@@ -286,8 +332,8 @@ a {
 .select:focus,
 .textarea:focus {
   outline: none;
-  border-color: var(--promo);
-  box-shadow: 0 0 0 3px rgba(255, 77, 46, 0.16);
+  border-color: #7d818a;
+  box-shadow: 0 0 0 3px rgba(174, 174, 168, 0.34);
 }
 
 .textarea {
@@ -425,7 +471,7 @@ a {
 }
 
 .toast-info {
-  border-left: 4px solid var(--promo);
+  border-left: 4px solid var(--silver-base);
 }
 
 @keyframes toastIn {

@@ -139,7 +139,7 @@ function renderKpis(s) {
   document.getElementById('kpiGrid').innerHTML = `
     <article class="kpi-card">
       <div class="kpi-label">Doanh thu đã giao (COD)</div>
-      <div class="kpi-value tabular" style="color:var(--promo);">${formatVND(s.deliveredRevenue)}</div>
+      <div class="kpi-value tabular" style="color:var(--promo-text-light);">${formatVND(s.deliveredRevenue)}</div>
       <div class="kpi-sub tabular">${sc.delivered || 0} đơn hoàn thành</div>
     </article>
     <article class="kpi-card">
@@ -202,12 +202,12 @@ function renderRevenueChart(series) {
     barsSvg += `<g class="chart-bar-group" data-idx="${idx}" style="cursor:pointer;">`;
     barsSvg += `<rect x="${cx - slotW / 2}" y="${pad.top}" width="${slotW}" height="${plotH}" fill="transparent"/>`;
     if (d.revenue > 0) {
-      barsSvg += `<rect x="${x}" y="${totalY}" width="${barW}" height="${Math.max(3, totalH)}" rx="4" fill="#B8BFC9"/>`;
+      barsSvg += `<rect x="${x}" y="${totalY}" width="${barW}" height="${Math.max(3, totalH)}" rx="4" fill="#C2C2BC"/>`;
     } else {
       barsSvg += `<rect x="${x}" y="${pad.top + plotH - 2}" width="${barW}" height="2" rx="1" fill="#D9DDE5"/>`;
     }
     if (d.deliveredRevenue > 0) {
-      barsSvg += `<rect x="${x}" y="${delivY}" width="${barW}" height="${Math.max(3, delivH)}" rx="4" fill="#FF4D2E"/>`;
+      barsSvg += `<rect x="${x}" y="${delivY}" width="${barW}" height="${Math.max(3, delivH)}" rx="4" fill="#282C35"/>`;
     }
     if ((series.length - 1 - idx) % labelStride === 0) {
       barsSvg += `<text x="${cx}" y="${height - 12}" text-anchor="middle" font-size="11" fill="#6B7280">${formatShortDate(d.date)}</text>`;
@@ -229,7 +229,7 @@ function renderRevenueChart(series) {
       tooltip.innerHTML = `
         <div style="font-weight:800;margin-bottom:4px;">Ngày ${escapeHtml(formatShortDate(d.date))} (${escapeHtml(d.date)})</div>
         <div>Tổng đặt: <strong class="tabular">${formatVND(d.revenue)}</strong></div>
-        <div>Đã giao: <strong class="tabular" style="color:#ff7a61;">${formatVND(d.deliveredRevenue)}</strong></div>
+        <div>Đã giao: <strong class="tabular" style="color:#d6d6d2;">${formatVND(d.deliveredRevenue)}</strong></div>
         <div>Số đơn: <strong class="tabular">${d.orders} đơn</strong></div>
       `;
       tooltip.style.display = 'block';
@@ -280,7 +280,7 @@ function renderTopAndRecent(topProducts, recentOrders) {
                 <div style="font-size:12px;color:var(--text-on-light-muted);" class="tabular">Đã bán ${p.units_sold} chiếc</div>
               </div>
             </div>
-            <strong class="tabular" style="color:var(--promo);">${formatVND(p.revenue)}</strong>
+            <strong class="tabular" style="color:var(--promo-text-light);">${formatVND(p.revenue)}</strong>
           </div>
         `
         )
@@ -353,7 +353,7 @@ function renderProductsTable() {
           </td>
           <td>${escapeHtml(p.category_icon)} ${escapeHtml(p.category_name)}</td>
           <td class="tabular">
-            <strong style="color:var(--promo);">${formatVND(p.sale_price)}</strong>
+            <strong style="color:var(--promo-text-light);">${formatVND(p.sale_price)}</strong>
             ${p.discount_percent > 0 ? `<span class="status-badge badge-shipping" style="margin-left:4px;">-${p.discount_percent}%</span>` : ''}
             <div style="font-size:12px;color:var(--text-on-light-muted);text-decoration:line-through;">${formatVND(p.original_price)}</div>
           </td>
@@ -564,7 +564,7 @@ function renderOrdersTable() {
             <div>${escapeHtml(firstItem)}</div>
             <div style="font-size:12px;color:var(--text-on-light-muted);" class="tabular">${o.items_count} SP${extraCount > 0 ? ` (+${extraCount} loại)` : ''}</div>
           </td>
-          <td class="tabular"><strong style="color:var(--promo);">${formatVND(o.total_amount)}</strong></td>
+          <td class="tabular"><strong style="color:var(--promo-text-light);">${formatVND(o.total_amount)}</strong></td>
           <td style="font-size:12.5px;">${escapeHtml(formatDateTime(o.created_at))}</td>
           <td>
             <select class="inline-status-select" data-inline-status-id="${o.id}" aria-label="Trạng thái đơn ${escapeHtml(o.order_code)}">
@@ -665,7 +665,7 @@ function openOrderEditModal(order) {
 
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--bg-light);border-radius:10px;">
         <span>Tạm tính: <strong class="tabular">${formatVND(order.subtotal)}</strong></span>
-        <span style="font-size:16px;font-weight:800;">Tổng COD mới: <span class="tabular" id="ordPreviewTotal" style="color:var(--promo);">${formatVND(order.total_amount)}</span></span>
+        <span style="font-size:16px;font-weight:800;">Tổng COD mới: <span class="tabular" id="ordPreviewTotal" style="color:var(--promo-text-light);">${formatVND(order.total_amount)}</span></span>
       </div>
 
       <div id="ordEditError" style="display:none;color:var(--danger);font-size:13.5px;font-weight:600;"></div>

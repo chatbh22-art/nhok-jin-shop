@@ -105,7 +105,7 @@
 .btn-link {
   border: 0;
   background: transparent;
-  color: #ff7a61;
+  color: #d6d6d2;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -136,7 +136,7 @@
   top: 0;
   bottom: 0;
   width: 0;
-  background: linear-gradient(90deg, rgba(255, 77, 46, 0.2), rgba(255, 77, 46, 0.42));
+  background: linear-gradient(90deg, rgba(194, 194, 188, 0.2), rgba(211, 211, 209, 0.45));
   pointer-events: none;
 }
 
@@ -147,8 +147,8 @@
   width: 50px;
   transform: translateX(-50%);
   border-radius: 9px;
-  border: 2px dashed #ff7a61;
-  background-color: rgba(255, 77, 46, 0.14);
+  border: 2px dashed #c9c9c4;
+  background-color: rgba(194, 194, 188, 0.16);
   pointer-events: none;
   z-index: 1;
 }
@@ -170,8 +170,10 @@
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background-color: var(--promo);
-  color: #ffffff;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+  color: var(--silver-ink);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   font-size: 18px;
   font-weight: 800;
   display: flex;
@@ -186,11 +188,15 @@
 .slider-handle:active,
 .slider-handle.is-dragging {
   cursor: grabbing;
-  background-color: var(--promo-hover);
+  background-color: var(--silver-light);
+  background-image: var(--brushed-silver-bg-hover);
 }
 
 .slider-handle.is-verified {
+  background-image: none;
   background-color: var(--success);
+  color: #ffffff;
+  border-color: transparent;
 }
 
 .math-form {
@@ -216,7 +222,8 @@
 }
 
 .verify-input:focus {
-  border-color: var(--promo);
+  border-color: var(--silver-light);
+  box-shadow: 0 0 0 3px rgba(211, 211, 209, 0.2);
   background-color: var(--surface-dark-3);
 }
 
