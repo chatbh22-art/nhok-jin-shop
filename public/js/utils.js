@@ -1,9 +1,9 @@
 export const STATUS_META = {
-  pending: { label: 'Chờ xác nhận', className: 'badge-pending' },
-  confirmed: { label: 'Đã xác nhận', className: 'badge-confirmed' },
-  shipping: { label: 'Đang giao hàng', className: 'badge-shipping' },
-  delivered: { label: 'Đã giao thành công', className: 'badge-delivered' },
-  cancelled: { label: 'Đã hủy', className: 'badge-cancelled' }
+  pending: { label: 'Chờ xác nhận', dot: '🟡', className: 'badge-pending' },
+  confirmed: { label: 'Đã xác nhận', dot: '🔵', className: 'badge-confirmed' },
+  shipping: { label: 'Đang giao hàng', dot: '🟣', className: 'badge-shipping' },
+  delivered: { label: 'Đã giao thành công', dot: '🟢', className: 'badge-delivered' },
+  cancelled: { label: 'Đã hủy', dot: '🔴', className: 'badge-cancelled' }
 };
 
 export function formatVND(amount) {

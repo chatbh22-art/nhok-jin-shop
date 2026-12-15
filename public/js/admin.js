@@ -25,15 +25,41 @@ const state = {
   products: [],
   orders: [],
   orderStatusFilter: 'all',
-  confirmCallback: null
+  confirmCallback: null,
+  orderPollTimer: null,
+  lastSeenOrderId: null,
+  notifiedOrderIds: new Set(),
+  newOrderIds: new Set(),
+  soundEnabled: (() => {
+    try {
+      return localStorage.getItem('nj_admin_sound') !== '0';
+    } catch {
+      return true;
+    }
+  })(),
+  pollInFlight: false,
+  baseDocTitle: 'Quản trị Admin — Nhok Jin Shop'
 };
 
 function updatePendingOrdersBadge(pendingCount) {
-  const badge = document.getElementById('pendingOrdersBadge');
-  if (!badge) return;
   const count = Number(pendingCount) || 0;
-  badge.textContent = String(count);
-  badge.classList.toggle('is-visible', count > 0);
+  ['pendingOrdersBadge', 'sidebarPendingOrdersBadge'].forEach((id) => {
+    const badge = document.getElementById(id);
+    if (!badge) return;
+    badge.textContent = String(count);
+    badge.classList.toggle('is-visible', count > 0);
+  });
+  document.title = count > 0 ? `(${count} đơn chờ) ${state.baseDocTitle}` : state.baseDocTitle;
+}
+
+function updateStatusPillCounts(statusCounts) {
+  if (!statusCounts || typeof statusCounts !== 'object') return;
+  document.querySelectorAll('#orderStatusTabs [data-status-count]').forEach((el) => {
+    const key = el.getAttribute('data-status-count');
+    if (key && Object.prototype.hasOwnProperty.call(statusCounts, key)) {
+      el.textContent = String(Number(statusCounts[key]) || 0);
+    }
+  });
 }
 
 function renderStorageStatus(storageMode) {
@@ -50,6 +76,7 @@ function renderStorageStatus(storageMode) {
 }
 
 function showLoginView() {
+  stopOrderPolling();
   document.getElementById('adminLoginView').style.display = 'flex';
   document.getElementById('adminAppView').style.display = 'none';
 }
@@ -61,7 +88,7 @@ function showAppView(admin) {
   document.getElementById('adminDisplayName').textContent = admin.full_name || admin.username;
 }
 
-function switchTab(tabName) {
+function switchTab(tabName, options = {}) {
   state.activeTab = tabName;
   document.getElementById('adminPageHeading').textContent = TAB_TITLES[tabName] || 'Quản trị';
 
@@ -83,9 +110,11 @@ function switchTab(tabName) {
 
   closeMobileSidebar();
 
-  if (tabName === 'stats') loadStats();
-  if (tabName === 'products') loadProducts();
-  if (tabName === 'orders') loadOrders();
+  if (!options.skipLoad) {
+    if (tabName === 'stats') loadStats();
+    if (tabName === 'products') loadProducts();
+    if (tabName === 'orders') loadOrders();
+  }
 }
 
 function openMobileSidebar() {
@@ -340,8 +369,15 @@ function renderProductsTable() {
   tbody.innerHTML = state.products
     .map((p) => {
       const stockClass = p.stock === 0 ? 'badge-cancelled' : p.stock <= 5 ? 'badge-pending' : 'badge-delivered';
+      const rowClass = !p.is_active
+        ? 'product-row-hidden'
+        : p.stock === 0
+          ? 'product-row-out'
+          : p.stock <= 5
+            ? 'product-row-low'
+            : '';
       return `
-        <tr>
+        <tr class="${rowClass}">
           <td>
             <div class="table-prod-cell">
               <img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}">
@@ -357,14 +393,14 @@ function renderProductsTable() {
           <td>${escapeHtml(p.category_icon)} ${escapeHtml(p.category_name)}</td>
           <td class="tabular">
             <strong style="color:var(--promo-text-light);">${formatVND(p.sale_price)}</strong>
-            ${p.discount_percent > 0 ? `<span class="status-badge badge-shipping" style="margin-left:4px;">-${p.discount_percent}%</span>` : ''}
+            ${p.discount_percent > 0 ? `<span class="status-badge badge-silver" style="margin-left:4px;">-${p.discount_percent}%</span>` : ''}
             <div style="font-size:12px;color:var(--text-on-light-muted);text-decoration:line-through;">${formatVND(p.original_price)}</div>
           </td>
           <td><span class="status-badge ${stockClass} tabular">${p.stock} chiếc</span></td>
           <td>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               ${p.is_active ? '<span class="status-badge badge-delivered">Đang bán</span>' : '<span class="status-badge badge-cancelled">Đang ẩn</span>'}
-              ${p.is_flash_sale ? '<span class="status-badge badge-shipping">⚡ Flash</span>' : ''}
+              ${p.is_flash_sale ? '<span class="status-badge badge-silver">⚡ Flash</span>' : ''}
             </div>
           </td>
           <td style="text-align:right;white-space:nowrap;">
@@ -526,7 +562,10 @@ async function loadOrders() {
   try {
     const res = await apiFetch(`/api/admin/orders?${params.toString()}`);
     state.orders = res.orders || [];
-    if (state.orderStatusFilter === 'all' && !q) {
+    if (res.status_counts) {
+      updateStatusPillCounts(res.status_counts);
+      updatePendingOrdersBadge(res.status_counts.pending);
+    } else if (state.orderStatusFilter === 'all' && !q) {
       updatePendingOrdersBadge(state.orders.filter((o) => o.status === 'pending').length);
     }
     renderOrdersTable();
@@ -548,15 +587,20 @@ function renderOrdersTable() {
       const optionsHtml = Object.entries(STATUS_META)
         .map(
           ([key, meta]) =>
-            `<option value="${key}" ${o.status === key ? 'selected' : ''}>${meta.label}</option>`
+            `<option value="${key}" ${o.status === key ? 'selected' : ''}>${meta.dot ? `${meta.dot} ` : ''}${meta.label}</option>`
         )
         .join('');
       const firstItem = o.items?.[0]?.product_name || 'Sản phẩm';
       const extraCount = (o.items?.length || 1) - 1;
+      const statusSlug = escapeHtml(o.status);
+      const isNew = state.newOrderIds.has(o.id);
       return `
-        <tr>
+        <tr class="order-row-${statusSlug}" data-order-row-id="${o.id}">
           <td>
-            <strong class="mono">${escapeHtml(o.order_code)}</strong>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+              <strong class="mono">${escapeHtml(o.order_code)}</strong>
+              ${isNew ? '<span class="order-new-pill">MỚI</span>' : ''}
+            </div>
             ${o.voucher_code ? `<div class="mono" style="font-size:11px;color:#047857;">Mã: ${escapeHtml(o.voucher_code)}</div>` : ''}
           </td>
           <td>
@@ -570,7 +614,7 @@ function renderOrdersTable() {
           <td class="tabular"><strong style="color:var(--promo-text-light);">${formatVND(o.total_amount)}</strong></td>
           <td style="font-size:12.5px;">${escapeHtml(formatDateTime(o.created_at))}</td>
           <td>
-            <select class="inline-status-select" data-inline-status-id="${o.id}" aria-label="Trạng thái đơn ${escapeHtml(o.order_code)}">
+            <select class="inline-status-select status-select-${statusSlug}" data-inline-status-id="${o.id}" aria-label="Trạng thái đơn ${escapeHtml(o.order_code)}">
               ${optionsHtml}
             </select>
           </td>
@@ -585,12 +629,16 @@ function renderOrdersTable() {
 }
 
 function openOrderEditModal(order) {
+  if (state.newOrderIds.delete(order.id)) {
+    renderOrdersTable();
+  }
   const body = document.getElementById('orderEditBody');
   document.getElementById('orderEditTitle').textContent = `Đơn hàng ${order.order_code}`;
 
   const statusOpts = Object.entries(STATUS_META)
     .map(
-      ([k, m]) => `<option value="${k}" ${order.status === k ? 'selected' : ''}>${m.label}</option>`
+      ([k, m]) =>
+        `<option value="${k}" ${order.status === k ? 'selected' : ''}>${m.dot ? `${m.dot} ` : ''}${m.label}</option>`
     )
     .join('');
 
@@ -627,7 +675,7 @@ function openOrderEditModal(order) {
         </div>
         <div class="field">
           <label for="ordStatus">Trạng thái đơn hàng</label>
-          <select class="select" id="ordStatus">${statusOpts}</select>
+          <select class="select status-select-${escapeHtml(order.status)}" id="ordStatus">${statusOpts}</select>
         </div>
       </div>
 
@@ -683,6 +731,14 @@ function openOrderEditModal(order) {
     </form>
   `;
 
+  const ordStatusEl = document.getElementById('ordStatus');
+  ordStatusEl.addEventListener('change', (ev) => {
+    Object.keys(STATUS_META).forEach((st) => {
+      ordStatusEl.classList.remove(`status-select-${st}`);
+    });
+    ordStatusEl.classList.add(`status-select-${ev.target.value}`);
+  });
+
   const updatePreview = () => {
     const disc = Math.max(0, Number(document.getElementById('ordDiscount').value) || 0);
     const ship = Math.max(0, Number(document.getElementById('ordShippingFee').value) || 0);
@@ -737,6 +793,321 @@ function closeOrderEditModal() {
   backdrop.setAttribute('aria-hidden', 'true');
 }
 
+/* ==================== NEW ORDER PUSH NOTIFICATIONS ==================== */
+
+let audioCtx = null;
+
+function unlockAudioContext() {
+  try {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return;
+    if (!audioCtx) {
+      audioCtx = new AudioContextCtor();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  } catch {
+    // Ignore audio context restriction errors
+  }
+}
+
+function playNewOrderChime() {
+  if (!state.soundEnabled) return;
+  try {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return;
+    if (!audioCtx) {
+      audioCtx = new AudioContextCtor();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    const now = audioCtx.currentTime;
+    const playTone = (freq, startOffset, duration) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration + 0.02);
+    };
+    playTone(880, 0, 0.14);
+    playTone(1174.66, 0.15, 0.24);
+  } catch {
+    // Ignore audio playback errors
+  }
+}
+
+function updateOrderAlertToggleUi() {
+  const btn = document.getElementById('toggleOrderAlertBtn');
+  const label = document.getElementById('toggleOrderAlertLabel');
+  if (!btn || !label) return;
+  btn.classList.toggle('is-on', state.soundEnabled);
+  if (!state.soundEnabled) {
+    label.textContent = 'Thông báo đơn: Tắt';
+  } else if ('Notification' in window && Notification.permission === 'default') {
+    label.textContent = 'Bật thông báo đẩy';
+  } else {
+    label.textContent = 'Thông báo đơn: Bật';
+  }
+}
+
+async function handleOrderAlertToggle() {
+  unlockAudioContext();
+  const hasNotifApi = 'Notification' in window;
+  if (state.soundEnabled && hasNotifApi && Notification.permission === 'default') {
+    try {
+      const perm = await Notification.requestPermission();
+      updateOrderAlertToggleUi();
+      playNewOrderChime();
+      if (perm === 'granted') {
+        showToast('Đã bật thông báo đẩy trình duyệt & chuông báo đơn mới!', 'success');
+      } else {
+        showToast('Trình duyệt chưa cấp quyền thông báo hệ thống — vẫn báo thẻ góc phải & chuông.', 'info');
+      }
+    } catch {
+      updateOrderAlertToggleUi();
+    }
+    return;
+  }
+
+  state.soundEnabled = !state.soundEnabled;
+  try {
+    localStorage.setItem('nj_admin_sound', state.soundEnabled ? '1' : '0');
+  } catch {
+    // Ignore storage errors
+  }
+  updateOrderAlertToggleUi();
+  if (state.soundEnabled) {
+    if (hasNotifApi && Notification.permission === 'default') {
+      await Notification.requestPermission().catch(() => {});
+      updateOrderAlertToggleUi();
+    }
+    playNewOrderChime();
+    showToast('Đã bật chuông & thông báo đẩy đơn hàng mới.', 'success');
+  } else {
+    showToast('Đã tắt chuông báo đơn mới (thẻ góc phải vẫn hiển thị).', 'info');
+  }
+}
+
+function syncOrderNotifyClearBar() {
+  const stack = document.getElementById('orderNotifyStack');
+  if (!stack) return;
+  const cards = stack.querySelectorAll('.order-notify-card');
+  let bar = stack.querySelector('.order-notify-clear-bar');
+  if (cards.length >= 2) {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'order-notify-clear-bar';
+      bar.innerHTML = `<button type="button" class="order-notify-clear-btn" id="clearAllOrderNotifyBtn">Xóa tất cả thông báo (${cards.length})</button>`;
+      stack.prepend(bar);
+    } else {
+      const btn = bar.querySelector('#clearAllOrderNotifyBtn');
+      if (btn) btn.textContent = `Xóa tất cả thông báo (${cards.length})`;
+      if (stack.firstElementChild !== bar) {
+        stack.prepend(bar);
+      }
+    }
+  } else if (bar) {
+    bar.remove();
+  }
+}
+
+function dismissOrderNotification(orderId) {
+  const stack = document.getElementById('orderNotifyStack');
+  if (!stack) return;
+  const card = stack.querySelector(`.order-notify-card[data-notify-order-id="${orderId}"]`);
+  if (!card) return;
+  card.classList.add('is-leaving');
+  setTimeout(() => {
+    card.remove();
+    syncOrderNotifyClearBar();
+  }, 180);
+}
+
+function clearAllOrderNotifications() {
+  const stack = document.getElementById('orderNotifyStack');
+  if (stack) stack.innerHTML = '';
+}
+
+function showBrowserOrderNotification(order) {
+  if (!state.soundEnabled || !('Notification' in window) || Notification.permission !== 'granted') {
+    return;
+  }
+  try {
+    const firstItem = order.items?.[0]?.product_name || 'Sản phẩm';
+    const notif = new Notification(`Đơn hàng mới ${order.order_code}`, {
+      body: `${order.customer_name} (${order.customer_phone}) · ${formatVND(order.total_amount)}\n${firstItem}`,
+      icon: '/images/icons/admin-192.png',
+      tag: `nj-order-${order.id}`
+    });
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+      openOrderById(order.id);
+    };
+  } catch {
+    // Ignore browser notification errors
+  }
+}
+
+function pushOrderNotificationCard(order) {
+  const stack = document.getElementById('orderNotifyStack');
+  if (!stack) return;
+  if (stack.querySelector(`.order-notify-card[data-notify-order-id="${order.id}"]`)) return;
+
+  const firstItem = order.items?.[0]?.product_name || 'Đơn hàng mới';
+  const extraCount = Math.max(0, (order.items?.length || 1) - 1);
+  const itemsCount = Number(
+    order.items_count ||
+      order.items?.reduce((sum, item) => sum + Number(item.quantity || 0), 0) ||
+      1
+  );
+
+  const card = document.createElement('article');
+  card.className = 'order-notify-card';
+  card.setAttribute('data-notify-order-id', String(order.id));
+  card.innerHTML = `
+    <div class="order-notify-head">
+      <span class="order-notify-title">🔔 Đơn hàng mới</span>
+      <span class="order-notify-time">${escapeHtml(formatDateTime(order.created_at))}</span>
+      <button type="button" class="order-notify-close" data-notify-close="${order.id}" aria-label="Đóng thông báo">✕</button>
+    </div>
+    <div class="order-notify-body">
+      <span class="order-notify-code">${escapeHtml(order.order_code)}</span>
+      <strong class="order-notify-total tabular">${formatVND(order.total_amount)}</strong>
+    </div>
+    <div class="order-notify-meta">
+      <div>${escapeHtml(order.customer_name)} · <span class="mono">${escapeHtml(order.customer_phone)}</span></div>
+      <div>${escapeHtml(firstItem)}${extraCount > 0 ? ` (+${extraCount} SP khác)` : ''} · <strong class="tabular">${itemsCount} SP</strong></div>
+    </div>
+    <div class="order-notify-actions">
+      <button type="button" class="order-notify-view-btn" data-notify-view="${order.id}">Xem đơn ngay</button>
+      <button type="button" class="order-notify-dismiss-btn" data-notify-close="${order.id}">Đóng</button>
+    </div>
+  `;
+
+  stack.prepend(card);
+
+  const cards = stack.querySelectorAll('.order-notify-card');
+  if (cards.length > 5) {
+    for (let i = 5; i < cards.length; i += 1) {
+      cards[i].remove();
+    }
+  }
+  syncOrderNotifyClearBar();
+}
+
+async function openOrderById(orderId) {
+  const id = Number(orderId);
+  if (!id) return;
+  state.newOrderIds.delete(id);
+
+  let ord = state.orders.find((o) => o.id === id);
+  if (!ord) {
+    try {
+      const res = await apiFetch(`/api/admin/orders/${id}`);
+      ord = res.order;
+    } catch (err) {
+      if (err.status === 401) showLoginView();
+      else showToast(err.message, 'error');
+      return;
+    }
+  }
+
+  const searchInput = document.getElementById('adminOrderSearch');
+  const needsReset =
+    (state.orderStatusFilter !== 'all' && ord && state.orderStatusFilter !== ord.status) ||
+    Boolean(searchInput && searchInput.value.trim());
+
+  if (needsReset) {
+    state.orderStatusFilter = 'all';
+    if (searchInput) searchInput.value = '';
+    document.querySelectorAll('#orderStatusTabs .filter-pill').forEach((el) => {
+      el.classList.toggle('is-active', el.getAttribute('data-order-status') === 'all');
+    });
+  }
+
+  switchTab('orders', { skipLoad: true });
+  await loadOrders();
+  const fresh = state.orders.find((o) => o.id === id) || ord;
+  if (fresh) {
+    openOrderEditModal(fresh);
+  }
+}
+
+async function pollOrderNotifications({ isInitial = false } = {}) {
+  if (!state.admin || state.pollInFlight) return;
+  state.pollInFlight = true;
+  try {
+    const url =
+      isInitial || state.lastSeenOrderId === null
+        ? '/api/admin/orders/notifications'
+        : `/api/admin/orders/notifications?since_id=${state.lastSeenOrderId}`;
+    const res = await apiFetch(url);
+    const serverLatest = Number(res.latest_id || 0);
+
+    if (res.status_counts) {
+      updateStatusPillCounts(res.status_counts);
+    }
+    updatePendingOrdersBadge(res.pending_count ?? res.status_counts?.pending ?? 0);
+
+    if (isInitial || state.lastSeenOrderId === null) {
+      state.lastSeenOrderId = serverLatest;
+      return;
+    }
+
+    state.lastSeenOrderId = Math.max(state.lastSeenOrderId, serverLatest);
+    const incoming = Array.isArray(res.new_orders) ? res.new_orders : [];
+    const unseen = incoming.filter((o) => !state.notifiedOrderIds.has(o.id));
+    if (!unseen.length) return;
+
+    unseen.forEach((o) => {
+      state.notifiedOrderIds.add(o.id);
+      state.newOrderIds.add(o.id);
+    });
+
+    playNewOrderChime();
+    [...unseen].reverse().forEach((o) => {
+      pushOrderNotificationCard(o);
+      showBrowserOrderNotification(o);
+    });
+
+    if (state.activeTab === 'orders') {
+      await loadOrders();
+    } else if (state.activeTab === 'stats') {
+      await loadStats();
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      showLoginView();
+    }
+  } finally {
+    state.pollInFlight = false;
+  }
+}
+
+function stopOrderPolling() {
+  if (state.orderPollTimer) {
+    clearInterval(state.orderPollTimer);
+    state.orderPollTimer = null;
+  }
+}
+
+function startOrderPolling() {
+  stopOrderPolling();
+  pollOrderNotifications({ isInitial: state.lastSeenOrderId === null });
+  state.orderPollTimer = setInterval(() => {
+    pollOrderNotifications({ isInitial: false });
+  }, 10000);
+}
+
 /* ==================== BOOTSTRAP & EVENTS ==================== */
 
 async function loadCategories() {
@@ -757,6 +1128,36 @@ async function loadCategories() {
 }
 
 function bindAdminEvents() {
+  // Unlock Web Audio on first user interaction
+  document.addEventListener('pointerdown', unlockAudioContext, { once: true, passive: true });
+  document.addEventListener('keydown', unlockAudioContext, { once: true, passive: true });
+
+  // Notification alert toggle & top-right card stack actions
+  document.getElementById('toggleOrderAlertBtn')?.addEventListener('click', handleOrderAlertToggle);
+  document.getElementById('orderNotifyStack')?.addEventListener('click', (e) => {
+    if (e.target.closest('#clearAllOrderNotifyBtn')) {
+      clearAllOrderNotifications();
+      return;
+    }
+    const viewBtn = e.target.closest('[data-notify-view]');
+    if (viewBtn) {
+      const id = Number(viewBtn.getAttribute('data-notify-view'));
+      dismissOrderNotification(id);
+      openOrderById(id);
+      return;
+    }
+    const closeBtn = e.target.closest('[data-notify-close]');
+    if (closeBtn) {
+      const id = Number(closeBtn.getAttribute('data-notify-close'));
+      dismissOrderNotification(id);
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.admin && state.lastSeenOrderId !== null) {
+      pollOrderNotifications({ isInitial: false });
+    }
+  });
+
   // Login form
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -779,6 +1180,8 @@ function bindAdminEvents() {
       if (res.storage) renderStorageStatus(res.storage);
       await loadCategories();
       switchTab('stats');
+      updateOrderAlertToggleUi();
+      startOrderPolling();
       showToast('Đăng nhập quản trị thành công!', 'success');
     } catch (err) {
       errBox.textContent = err.message;
@@ -793,6 +1196,11 @@ function bindAdminEvents() {
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     await apiFetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
     state.admin = null;
+    state.lastSeenOrderId = null;
+    state.notifiedOrderIds.clear();
+    state.newOrderIds.clear();
+    clearAllOrderNotifications();
+    updatePendingOrdersBadge(0);
     showLoginView();
     showToast('Đã đăng xuất khỏi hệ thống.', 'info');
   });
@@ -912,8 +1320,11 @@ function bindAdminEvents() {
         async () => {
           try {
             const res = await apiFetch(`/api/admin/orders/${id}`, { method: 'DELETE' });
+            state.newOrderIds.delete(id);
+            dismissOrderNotification(id);
             showToast(res.message || 'Đã xóa đơn hàng!', 'success');
             await loadOrders();
+            if (state.statsData) loadStats();
           } catch (err) {
             showToast(err.message, 'error');
           }
@@ -925,11 +1336,7 @@ function bindAdminEvents() {
     const jumpOrder = e.target.closest('[data-jump-order]');
     if (jumpOrder) {
       const id = Number(jumpOrder.getAttribute('data-jump-order'));
-      switchTab('orders');
-      setTimeout(() => {
-        const ord = state.orders.find((o) => o.id === id);
-        if (ord) openOrderEditModal(ord);
-      }, 250);
+      openOrderById(id);
     }
   });
 
@@ -939,6 +1346,16 @@ function bindAdminEvents() {
     if (!sel) return;
     const id = Number(sel.getAttribute('data-inline-status-id'));
     const nextStatus = sel.value;
+
+    state.newOrderIds.delete(id);
+    Object.keys(STATUS_META).forEach((st) => sel.classList.remove(`status-select-${st}`));
+    sel.classList.add(`status-select-${nextStatus}`);
+    const row = sel.closest('tr');
+    if (row) {
+      Object.keys(STATUS_META).forEach((st) => row.classList.remove(`order-row-${st}`));
+      row.classList.add(`order-row-${nextStatus}`);
+    }
+
     try {
       const res = await apiFetch(`/api/admin/orders/${id}`, {
         method: 'PUT',
@@ -946,6 +1363,7 @@ function bindAdminEvents() {
       });
       showToast(res.message || 'Đã cập nhật trạng thái đơn hàng!', 'success');
       await loadOrders();
+      if (state.statsData) loadStats();
     } catch (err) {
       showToast(err.message, 'error');
       await loadOrders();
@@ -998,6 +1416,7 @@ async function initAdminPortal() {
     iconUrl: '/images/icons/admin-192.png'
   });
   bindAdminEvents();
+  updateOrderAlertToggleUi();
   try {
     const sess = await apiFetch('/api/admin/session');
     if (sess.authenticated && sess.admin) {
@@ -1005,6 +1424,7 @@ async function initAdminPortal() {
       if (sess.storage) renderStorageStatus(sess.storage);
       await loadCategories();
       switchTab('stats');
+      startOrderPolling();
     } else {
       showLoginView();
     }

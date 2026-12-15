@@ -684,7 +684,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v3/);
+  assert.match(swRes.data, /nj-shop-static-v4/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -777,4 +777,60 @@ test('9. SEO SSR product pages (/san-pham/:slug), Schema.org Product JSON-LD, dy
   const unknownRoute = await reqJson('/duong-dan-khong-ton-tai', { useHuman: false });
   assert.equal(unknownRoute.status, 404);
   assert.match(unknownRoute.data, /noindex/);
+});
+
+test('10. Admin order notifications endpoint, status counts, and color/notification markup', async () => {
+  const unauth = await reqJson('/api/admin/orders/notifications');
+  assert.equal(unauth.status, 401);
+
+  const baseline = await reqJson('/api/admin/orders/notifications', { cookie: adminCookie });
+  assert.equal(baseline.status, 200);
+  assert.equal(typeof baseline.data.latest_id, 'number');
+  assert.equal(Array.isArray(baseline.data.new_orders), true);
+  assert.equal(baseline.data.new_orders.length, 0);
+  for (const key of ['all', 'pending', 'confirmed', 'shipping', 'delivered', 'cancelled']) {
+    assert.equal(typeof baseline.data.status_counts?.[key], 'number');
+  }
+  assert.equal(baseline.data.pending_count, baseline.data.status_counts.pending);
+
+  const newOrd = await reqJson('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Phạm Minh Tuấn',
+      customer_phone: '0912345678',
+      shipping_address: '15 Lê Lợi, Quận 1, TP.HCM',
+      items: [{ product_id: earbudsProd.id, quantity: 1 }]
+    }
+  });
+  assert.equal(newOrd.status, 201);
+
+  const afterPoll = await reqJson(
+    `/api/admin/orders/notifications?since_id=${baseline.data.latest_id}`,
+    { cookie: adminCookie }
+  );
+  assert.equal(afterPoll.status, 200);
+  assert.ok(afterPoll.data.latest_id > baseline.data.latest_id);
+  assert.equal(afterPoll.data.new_orders.length, 1);
+  assert.equal(afterPoll.data.new_orders[0].order_code, newOrd.data.order.order_code);
+  assert.equal(afterPoll.data.new_orders[0].items.length, 1);
+  assert.equal(afterPoll.data.pending_count, baseline.data.pending_count + 1);
+
+  const secondPoll = await reqJson(
+    `/api/admin/orders/notifications?since_id=${afterPoll.data.latest_id}`,
+    { cookie: adminCookie }
+  );
+  assert.equal(secondPoll.status, 200);
+  assert.equal(secondPoll.data.new_orders.length, 0);
+
+  const listRes = await reqJson('/api/admin/orders', { cookie: adminCookie });
+  assert.equal(listRes.status, 200);
+  assert.equal(listRes.data.status_counts.pending, afterPoll.data.pending_count);
+
+  const adminHtmlRes = await reqJson('/nj-portal-quan-tri');
+  assert.equal(adminHtmlRes.status, 200);
+  assert.match(adminHtmlRes.data, /id="orderNotifyStack"/);
+  assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
+  assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
+  assert.match(adminHtmlRes.data, /filter-pill-pending/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=4/);
 });

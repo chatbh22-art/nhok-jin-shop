@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=3">
-  <link rel="stylesheet" href="/css/admin.css?v=3">
+  <link rel="stylesheet" href="/css/tokens.css?v=4">
+  <link rel="stylesheet" href="/css/admin.css?v=4">
 </head>
 <body class="admin-body">
   <!-- Login Screen -->
@@ -79,6 +79,7 @@
         <button type="button" class="sidebar-btn" id="navOrdersBtn" data-tab="orders">
           <span aria-hidden="true">🧾</span>
           <span>Quản lý đơn hàng</span>
+          <span class="sidebar-pending-badge tabular" id="sidebarPendingOrdersBadge">0</span>
         </button>
         <button type="button" class="sidebar-btn" id="navPasswordBtn" data-tab="password">
           <span aria-hidden="true">🔐</span>
@@ -108,7 +109,11 @@
           <button type="button" class="btn btn-outline btn-sm mobile-sidebar-btn" id="openSidebarBtn">☰ Menu</button>
           <h1 id="adminPageHeading" style="margin:0;font-size:19px;font-weight:800;">Thống kê doanh thu</h1>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-outline btn-sm order-alert-toggle is-on" id="toggleOrderAlertBtn" title="Bật/tắt âm thanh và thông báo đẩy khi có đơn hàng mới">
+            <span class="alert-live-dot" aria-hidden="true"></span>
+            <span id="toggleOrderAlertLabel">Thông báo đơn: Bật</span>
+          </button>
           <button type="button" class="btn btn-promo btn-sm" id="topbarInstallAppBtn" data-pwa-install>📲 Cài App</button>
           <a href="/" class="btn btn-outline btn-sm">Cửa hàng →</a>
         </div>
@@ -215,12 +220,35 @@
           </div>
 
           <div class="status-pills-row" id="orderStatusTabs">
-            <button type="button" class="filter-pill is-active" data-order-status="all">Tất cả</button>
-            <button type="button" class="filter-pill" data-order-status="pending">Chờ xác nhận</button>
-            <button type="button" class="filter-pill" data-order-status="confirmed">Đã xác nhận</button>
-            <button type="button" class="filter-pill" data-order-status="shipping">Đang giao</button>
-            <button type="button" class="filter-pill" data-order-status="delivered">Đã giao</button>
-            <button type="button" class="filter-pill" data-order-status="cancelled">Đã hủy</button>
+            <button type="button" class="filter-pill is-active" data-order-status="all">
+              <span>Tất cả</span>
+              <span class="pill-count tabular" data-status-count="all">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-pending" data-order-status="pending">
+              <span class="status-dot dot-pending" aria-hidden="true"></span>
+              <span>Chờ xác nhận</span>
+              <span class="pill-count tabular" data-status-count="pending">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-confirmed" data-order-status="confirmed">
+              <span class="status-dot dot-confirmed" aria-hidden="true"></span>
+              <span>Đã xác nhận</span>
+              <span class="pill-count tabular" data-status-count="confirmed">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-shipping" data-order-status="shipping">
+              <span class="status-dot dot-shipping" aria-hidden="true"></span>
+              <span>Đang giao</span>
+              <span class="pill-count tabular" data-status-count="shipping">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-delivered" data-order-status="delivered">
+              <span class="status-dot dot-delivered" aria-hidden="true"></span>
+              <span>Đã giao</span>
+              <span class="pill-count tabular" data-status-count="delivered">0</span>
+            </button>
+            <button type="button" class="filter-pill filter-pill-cancelled" data-order-status="cancelled">
+              <span class="status-dot dot-cancelled" aria-hidden="true"></span>
+              <span>Đã hủy</span>
+              <span class="pill-count tabular" data-status-count="cancelled">0</span>
+            </button>
           </div>
 
           <div class="table-scroll">
@@ -419,6 +447,9 @@
     </button>
   </nav>
 
-  <script type="module" src="/js/admin.js"></script>
+  <!-- Top-Right New Order Push Notifications -->
+  <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
+
+  <script type="module" src="/js/admin.js?v=4"></script>
 </body>
 </html>

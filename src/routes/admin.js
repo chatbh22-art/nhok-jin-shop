@@ -54,6 +54,26 @@ async function attachItems(db, orders) {
   return results;
 }
 
+async function getOrderStatusCounts(db) {
+  const rows = await db.all('SELECT status, COUNT(*) AS cnt FROM orders GROUP BY status');
+  const counts = {
+    all: 0,
+    pending: 0,
+    confirmed: 0,
+    shipping: 0,
+    delivered: 0,
+    cancelled: 0
+  };
+  for (const r of rows) {
+    const n = Number(r.cnt || 0);
+    counts.all += n;
+    if (Object.prototype.hasOwnProperty.call(counts, r.status)) {
+      counts[r.status] = n;
+    }
+  }
+  return counts;
+}
+
 async function ensureUniqueSlug(db, baseName, excludeId = null) {
   const root = slugify(baseName) || `san-pham-${Date.now()}`;
   let candidate = root;
@@ -705,7 +725,41 @@ function createAdminRouter(db) {
         params
       );
 
-      res.json({ orders: await attachItems(db, rows) });
+      const [ordersWithItems, statusCounts] = await Promise.all([
+        attachItems(db, rows),
+        getOrderStatusCounts(db)
+      ]);
+
+      res.json({ orders: ordersWithItems, status_counts: statusCounts });
+    })
+  );
+
+  router.get(
+    '/orders/notifications',
+    asyncHandler(async (req, res) => {
+      const [latestRow, statusCounts] = await Promise.all([
+        db.get('SELECT MAX(id) AS latest_id FROM orders'),
+        getOrderStatusCounts(db)
+      ]);
+      const latestId = Number(latestRow?.latest_id || 0);
+      const rawSince = req.query.since_id;
+
+      let newOrders = [];
+      if (rawSince !== undefined && String(rawSince).trim() !== '') {
+        const sinceId = Math.max(0, Number.parseInt(String(rawSince), 10) || 0);
+        const newRows = await db.all(
+          'SELECT * FROM orders WHERE id > ? ORDER BY id DESC LIMIT 10',
+          [sinceId]
+        );
+        newOrders = await attachItems(db, newRows);
+      }
+
+      res.json({
+        latest_id: latestId,
+        pending_count: statusCounts.pending,
+        status_counts: statusCounts,
+        new_orders: newOrders
+      });
     })
   );
 

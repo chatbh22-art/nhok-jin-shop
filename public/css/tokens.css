@@ -288,9 +288,9 @@ a {
 }
 
 .badge-shipping {
-  background-color: rgba(176, 178, 172, 0.28);
-  color: #262a33;
-  border: 1px solid rgba(140, 143, 136, 0.42);
+  background-color: rgba(124, 58, 237, 0.13);
+  color: #6d28d9;
+  border: 1px solid rgba(124, 58, 237, 0.28);
 }
 
 .badge-delivered {
@@ -301,6 +301,12 @@ a {
 .badge-cancelled {
   background-color: var(--danger-soft);
   color: #b91c1c;
+}
+
+.badge-silver {
+  background-color: rgba(176, 178, 172, 0.28);
+  color: #262a33;
+  border: 1px solid rgba(140, 143, 136, 0.42);
 }
 
 /* Form Controls */
