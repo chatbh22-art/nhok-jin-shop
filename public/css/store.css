@@ -2104,11 +2104,17 @@
   justify-content: center;
   cursor: pointer;
   backdrop-filter: blur(4px);
-  transition: background-color 140ms ease, transform 140ms ease;
+  transition: background-color 140ms ease, transform 140ms ease, opacity 160ms ease, visibility 160ms ease;
 }
 
 .gallery-nav:hover {
   background-color: rgba(24, 26, 31, 0.92);
+}
+
+.gallery-nav.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .gallery-prev {

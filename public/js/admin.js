@@ -489,9 +489,12 @@ function renderAdminVariantsEditor() {
   }
 
   const allImgs = getAvailableFormImages();
+  const totalGroups = state.formVariantGroups.length;
   container.innerHTML = state.formVariantGroups
     .map((group, gIdx) => {
-      const optionsHtml = (group.options || [])
+      const opts = group.options || [];
+      const totalOpts = opts.length;
+      const optionsHtml = opts
         .map((opt, oIdx) => {
           const previewSrc = opt.image_url || allImgs[0] || '/images/logo.jpg';
           const hasExactMatch = !opt.image_url || allImgs.includes(opt.image_url);
@@ -516,7 +519,11 @@ function renderAdminVariantsEditor() {
                 <select class="select" data-vg-idx="${gIdx}" data-vo-field="image_url" data-vo-idx="${oIdx}" aria-label="Ảnh cho lựa chọn">${imgOpts}</select>
                 <label class="variant-opt-upload-btn" title="Tải ảnh riêng từ máy">📷<input type="file" accept="image/*" data-vo-upload-g="${gIdx}" data-vo-upload-o="${oIdx}" style="display:none;"></label>
               </div>
-              <button type="button" class="variant-opt-del-btn" data-vo-del-g="${gIdx}" data-vo-del-o="${oIdx}" title="Xóa lựa chọn">✕</button>
+              <div class="variant-opt-actions">
+                <button type="button" class="variant-opt-move-btn" data-vo-move-g="${gIdx}" data-vo-move-o="${oIdx}" data-dir="-1" title="Di chuyển lên" aria-label="Di chuyển lựa chọn lên" ${oIdx === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="variant-opt-move-btn" data-vo-move-g="${gIdx}" data-vo-move-o="${oIdx}" data-dir="1" title="Di chuyển xuống" aria-label="Di chuyển lựa chọn xuống" ${oIdx === totalOpts - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="variant-opt-del-btn" data-vo-del-g="${gIdx}" data-vo-del-o="${oIdx}" title="Xóa lựa chọn" aria-label="Xóa lựa chọn">✕</button>
+              </div>
             </div>
           `;
         })
@@ -526,6 +533,10 @@ function renderAdminVariantsEditor() {
         <div class="variant-group-card">
           <div class="variant-group-head">
             <input type="text" class="input" data-vg-name="${gIdx}" value="${escapeHtml(group.name)}" placeholder="Tên nhóm (VD: Màu sắc, Phiên bản)">
+            <div class="variant-group-move-btns">
+              <button type="button" class="variant-opt-move-btn" data-vg-move="${gIdx}" data-dir="-1" title="Di chuyển nhóm lên" aria-label="Di chuyển nhóm lên" ${gIdx === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="variant-opt-move-btn" data-vg-move="${gIdx}" data-dir="1" title="Di chuyển nhóm xuống" aria-label="Di chuyển nhóm xuống" ${gIdx === totalGroups - 1 ? 'disabled' : ''}>↓</button>
+            </div>
             <button type="button" class="btn btn-outline btn-sm" data-vg-add-opt="${gIdx}">+ Thêm lựa chọn</button>
             <button type="button" class="btn btn-danger btn-sm" data-vg-del="${gIdx}">Xóa nhóm</button>
           </div>
@@ -1541,6 +1552,33 @@ function bindAdminEvents() {
   const variantsBuilder = document.getElementById('prodVariantsBuilder');
   if (variantsBuilder) {
     variantsBuilder.addEventListener('click', (e) => {
+      const moveGrpBtn = e.target.closest('[data-vg-move][data-dir]');
+      if (moveGrpBtn) {
+        const gIdx = Number(moveGrpBtn.getAttribute('data-vg-move'));
+        const dir = Number(moveGrpBtn.getAttribute('data-dir'));
+        const target = gIdx + dir;
+        if (target >= 0 && target < state.formVariantGroups.length) {
+          const [grp] = state.formVariantGroups.splice(gIdx, 1);
+          state.formVariantGroups.splice(target, 0, grp);
+          renderAdminVariantsEditor();
+        }
+        return;
+      }
+      const moveOptBtn = e.target.closest('[data-vo-move-g][data-vo-move-o][data-dir]');
+      if (moveOptBtn) {
+        const gIdx = Number(moveOptBtn.getAttribute('data-vo-move-g'));
+        const oIdx = Number(moveOptBtn.getAttribute('data-vo-move-o'));
+        const dir = Number(moveOptBtn.getAttribute('data-dir'));
+        const grp = state.formVariantGroups[gIdx];
+        if (!grp || !Array.isArray(grp.options)) return;
+        const target = oIdx + dir;
+        if (target >= 0 && target < grp.options.length) {
+          const [opt] = grp.options.splice(oIdx, 1);
+          grp.options.splice(target, 0, opt);
+          renderAdminVariantsEditor();
+        }
+        return;
+      }
       const addOptBtn = e.target.closest('[data-vg-add-opt]');
       if (addOptBtn) {
         const gIdx = Number(addOptBtn.getAttribute('data-vg-add-opt'));

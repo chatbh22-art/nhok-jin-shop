@@ -453,8 +453,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=6">
-  <link rel="stylesheet" href="/css/store.css?v=6">
+  <link rel="stylesheet" href="/css/tokens.css?v=7">
+  <link rel="stylesheet" href="/css/store.css?v=7">
   <script type="application/ld+json">${safeJsonLd({ '@context': 'https://schema.org', '@graph': ldGraph })}</script>
 </head>
 <body>
@@ -532,7 +532,7 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
               ${
                 allImages.length > 1
                   ? `
-                    <button type="button" class="gallery-nav gallery-prev" id="pdpGalleryPrev" aria-label="Ảnh trước">‹</button>
+                    <button type="button" class="gallery-nav gallery-prev is-hidden" id="pdpGalleryPrev" aria-label="Ảnh trước" aria-hidden="true" tabindex="-1" disabled>‹</button>
                     <button type="button" class="gallery-nav gallery-next" id="pdpGalleryNext" aria-label="Ảnh tiếp theo">›</button>
                     <span class="gallery-swipe-hint" id="pdpGalleryHint">← Kéo sang trái xem thêm</span>
                     <span class="gallery-counter tabular" id="pdpGalleryCounter">1 / ${allImages.length}</span>
@@ -742,6 +742,22 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
           var hint = document.getElementById('pdpGalleryHint');
           if (hint) hint.classList.add('is-hidden');
         }
+        var prevBtn = document.getElementById('pdpGalleryPrev');
+        var nextBtn = document.getElementById('pdpGalleryNext');
+        var atFirst = currentSlide <= 0;
+        var atLast = currentSlide >= imgs.length - 1;
+        if (prevBtn) {
+          prevBtn.classList.toggle('is-hidden', atFirst);
+          prevBtn.setAttribute('aria-hidden', atFirst ? 'true' : 'false');
+          prevBtn.tabIndex = atFirst ? -1 : 0;
+          prevBtn.disabled = atFirst;
+        }
+        if (nextBtn) {
+          nextBtn.classList.toggle('is-hidden', atLast);
+          nextBtn.setAttribute('aria-hidden', atLast ? 'true' : 'false');
+          nextBtn.tabIndex = atLast ? -1 : 0;
+          nextBtn.disabled = atLast;
+        }
       }
 
       function goToSlide(idx) {
@@ -776,6 +792,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
         track.addEventListener('scroll', function () {
           var width = track.clientWidth || 1;
           var idx = Math.round(track.scrollLeft / width);
+          if (track.scrollLeft <= 1) idx = 0;
+          else if (track.scrollLeft + width >= track.scrollWidth - 2) idx = imgs.length - 1;
           if (idx !== currentSlide) syncGalleryUi(idx);
         }, { passive: true });
 
@@ -803,6 +821,7 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
         }
         track.addEventListener('mouseup', finishDrag);
         track.addEventListener('mouseleave', finishDrag);
+        syncGalleryUi(0);
       })();
 
       function getSelectedState() {
@@ -1023,8 +1042,8 @@ function renderNotFoundPageHtml(origin) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=6">
-  <link rel="stylesheet" href="/css/store.css?v=6">
+  <link rel="stylesheet" href="/css/tokens.css?v=7">
+  <link rel="stylesheet" href="/css/store.css?v=7">
 </head>
 <body class="seo-404-body">
   <main class="seo-404-wrap">

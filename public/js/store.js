@@ -652,7 +652,7 @@ function buildGalleryMarkup(images, productName) {
         ${
           multi
             ? `
-              <button type="button" class="gallery-nav gallery-prev" data-gallery-prev aria-label="Ảnh trước">‹</button>
+              <button type="button" class="gallery-nav gallery-prev is-hidden" data-gallery-prev aria-label="Ảnh trước" aria-hidden="true" tabindex="-1" disabled>‹</button>
               <button type="button" class="gallery-nav gallery-next" data-gallery-next aria-label="Ảnh tiếp theo">›</button>
               <span class="gallery-swipe-hint" data-gallery-hint>← Kéo sang trái xem thêm</span>
               <span class="gallery-counter tabular" data-gallery-counter>1 / ${safeImages.length}</span>
@@ -691,6 +691,8 @@ function initGalleryController(rootEl, images) {
   let current = 0;
   const counterEl = rootEl.querySelector('[data-gallery-counter]');
   const hintEl = rootEl.querySelector('[data-gallery-hint]');
+  const prevBtn = rootEl.querySelector('[data-gallery-prev]');
+  const nextBtn = rootEl.querySelector('[data-gallery-next]');
   const thumbBtns = rootEl.querySelectorAll('[data-gallery-thumbs] [data-slide-idx]');
 
   const syncUi = (idx) => {
@@ -698,6 +700,20 @@ function initGalleryController(rootEl, images) {
     if (counterEl) counterEl.textContent = `${current + 1} / ${list.length}`;
     thumbBtns.forEach((btn, i) => btn.classList.toggle('is-active', i === current));
     if (hintEl && current > 0) hintEl.classList.add('is-hidden');
+    const atFirst = current <= 0;
+    const atLast = current >= list.length - 1;
+    if (prevBtn) {
+      prevBtn.classList.toggle('is-hidden', atFirst);
+      prevBtn.setAttribute('aria-hidden', atFirst ? 'true' : 'false');
+      prevBtn.tabIndex = atFirst ? -1 : 0;
+      prevBtn.disabled = atFirst;
+    }
+    if (nextBtn) {
+      nextBtn.classList.toggle('is-hidden', atLast);
+      nextBtn.setAttribute('aria-hidden', atLast ? 'true' : 'false');
+      nextBtn.tabIndex = atLast ? -1 : 0;
+      nextBtn.disabled = atLast;
+    }
   };
 
   const goToSlide = (idx) => {
@@ -713,8 +729,8 @@ function initGalleryController(rootEl, images) {
     if (foundIdx >= 0) goToSlide(foundIdx);
   };
 
-  rootEl.querySelector('[data-gallery-prev]')?.addEventListener('click', () => goToSlide(current - 1));
-  rootEl.querySelector('[data-gallery-next]')?.addEventListener('click', () => goToSlide(current + 1));
+  prevBtn?.addEventListener('click', () => goToSlide(current - 1));
+  nextBtn?.addEventListener('click', () => goToSlide(current + 1));
   rootEl.querySelector('[data-gallery-thumbs]')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-slide-idx]');
     if (btn) goToSlide(Number(btn.getAttribute('data-slide-idx')) || 0);
@@ -724,7 +740,9 @@ function initGalleryController(rootEl, images) {
     'scroll',
     () => {
       const width = track.clientWidth || 1;
-      const idx = Math.round(track.scrollLeft / width);
+      let idx = Math.round(track.scrollLeft / width);
+      if (track.scrollLeft <= 1) idx = 0;
+      else if (track.scrollLeft + width >= track.scrollWidth - 2) idx = list.length - 1;
       if (idx !== current) syncUi(idx);
     },
     { passive: true }
@@ -754,6 +772,8 @@ function initGalleryController(rootEl, images) {
   };
   track.addEventListener('mouseup', finishDrag);
   track.addEventListener('mouseleave', finishDrag);
+
+  syncUi(0);
 
   return { goToSlide, goToImageUrl };
 }

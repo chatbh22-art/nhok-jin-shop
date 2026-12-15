@@ -685,7 +685,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v6/);
+  assert.match(swRes.data, /nj-shop-static-v7/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -841,7 +841,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=6/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=7/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -896,6 +896,8 @@ test('11. Product multi-image gallery, variants (color/version pricing), multi-v
   const pdpRes = await reqJson(`/san-pham/${encodeURIComponent(vp.slug)}`, { useHuman: false });
   assert.equal(pdpRes.status, 200);
   assert.ok(pdpRes.data.includes('id="pdpGalleryTrack"'));
+  assert.ok(pdpRes.data.includes('class="gallery-nav gallery-prev is-hidden" id="pdpGalleryPrev"'));
+  assert.ok(pdpRes.data.includes('class="gallery-nav gallery-next" id="pdpGalleryNext"'));
   assert.ok(pdpRes.data.includes('id="pdpGalleryThumbs"'));
   assert.ok(pdpRes.data.includes('id="pdpVariants"'));
   assert.ok(pdpRes.data.includes('Trắng trong suốt'));
@@ -991,6 +993,51 @@ test('11. Product multi-image gallery, variants (color/version pricing), multi-v
   assert.equal(partialUpd.data.product.stock, 25);
   assert.equal(partialUpd.data.product.gallery.length, 2);
   assert.equal(partialUpd.data.product.variant_groups.length, 2);
+
+  // Reordering variant groups and options preserves exact user-defined order in API & SSR HTML
+  const reorderedUpd = await reqJson(`/api/admin/products/${vp.id}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: {
+      variant_groups: [
+        {
+          name: 'Phiên bản',
+          options: [
+            { label: 'Bản Pro Bluetooth', price: 149000, image_url: '' },
+            { label: 'Bản 2.4G', price: 0, image_url: '' }
+          ]
+        },
+        {
+          name: 'Màu sắc',
+          options: [
+            { label: 'Đen khói', price: 0, image_url: '/images/favicon.png' },
+            { label: 'Trắng trong suốt', price: 0, image_url: '/images/logo.jpg' }
+          ]
+        }
+      ]
+    }
+  });
+  assert.equal(reorderedUpd.status, 200);
+  assert.equal(reorderedUpd.data.product.variant_groups[0].name, 'Phiên bản');
+  assert.equal(reorderedUpd.data.product.variant_groups[0].options[0].label, 'Bản Pro Bluetooth');
+  assert.equal(reorderedUpd.data.product.variant_groups[1].name, 'Màu sắc');
+  assert.equal(reorderedUpd.data.product.variant_groups[1].options[0].label, 'Đen khói');
+
+  const pubReordered = await reqJson(`/api/products/${encodeURIComponent(vp.slug)}`, { useHuman: false });
+  assert.equal(pubReordered.status, 200);
+  assert.equal(pubReordered.data.product.variant_groups[0].name, 'Phiên bản');
+  assert.equal(pubReordered.data.product.variant_groups[1].options[0].label, 'Đen khói');
+
+  const pdpReordered = await reqJson(`/san-pham/${encodeURIComponent(vp.slug)}`, { useHuman: false });
+  assert.equal(pdpReordered.status, 200);
+  assert.ok(
+    pdpReordered.data.indexOf('variant-group-label">Phiên bản:') <
+      pdpReordered.data.indexOf('variant-group-label">Màu sắc:')
+  );
+  assert.ok(
+    pdpReordered.data.indexOf('<span>Đen khói</span>') <
+      pdpReordered.data.indexOf('<span>Trắng trong suốt</span>')
+  );
 
   // Legacy DB migration adds new columns safely without losing existing rows
   const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nj-legacy-mig-'));
