@@ -685,7 +685,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v5/);
+  assert.match(swRes.data, /nj-shop-static-v6/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -744,6 +744,10 @@ test('9. SEO SSR product pages (/san-pham/:slug), Schema.org Product JSON-LD, dy
   assert.ok(ssrHome.data.includes(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`));
   assert.ok(ssrHome.data.includes(earbudsProd.name));
   assert.match(ssrHome.data, /"@type":"ItemList"/);
+  assert.match(ssrHome.data, /https:\/\/zalo\.me\/0708776481/);
+  assert.match(ssrHome.data, /mailto:tranminhhoang18111993@gmail\.com/);
+  assert.match(ssrHome.data, /"telephone":"\+84708776481"/);
+  assert.ok(!ssrHome.data.includes('1900 6868'));
 
   // Individual product page renders complete SSR SEO HTML, Open Graph, and Schema.org Product
   const slugPath = `/san-pham/${encodeURIComponent(earbudsProd.slug)}`;
@@ -759,6 +763,10 @@ test('9. SEO SSR product pages (/san-pham/:slug), Schema.org Product JSON-LD, dy
   assert.match(pdpRes.data, /"@type":"BreadcrumbList"/);
   assert.ok(pdpRes.data.includes(earbudsProd.sku));
   assert.ok(pdpRes.data.includes(`/san-pham/${encodeURIComponent(ganChargerProd.slug)}`));
+  assert.match(pdpRes.data, /https:\/\/zalo\.me\/0708776481/);
+  assert.match(pdpRes.data, /mailto:tranminhhoang18111993@gmail\.com/);
+  assert.ok(!pdpRes.data.includes('1900 6868'));
+  assert.ok(!pdpRes.data.includes('cskh@nhokjinshop.vn'));
 
   // Numeric ID route redirects permanently (301) to canonical slug URL
   const idRedirect = await reqJson(`/san-pham/${earbudsProd.id}`, { useHuman: false });
@@ -833,7 +841,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=5/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=6/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {

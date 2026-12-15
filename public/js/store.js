@@ -290,7 +290,7 @@ function renderCatalog(products) {
       grid.innerHTML = `
         <div class="empty-catalog">
           <h3 style="margin:0 0 8px;">Cửa hàng đang cập nhật sản phẩm mới</h3>
-          <p style="margin:0;color:var(--text-on-light-muted);">Quý khách vui lòng quay lại sau hoặc liên hệ Hotline <strong>1900 6868</strong> để được tư vấn nhanh.</p>
+          <p style="margin:0;color:var(--text-on-light-muted);">Quý khách vui lòng quay lại sau hoặc liên hệ <a href="https://zalo.me/0708776481" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;font-weight:700;">0708776481 (Zalo)</a> để được tư vấn nhanh.</p>
         </div>
       `;
       return;
@@ -1174,7 +1174,7 @@ async function performOrderTrack(query) {
 
         const stepperHtml =
           ord.status === 'cancelled'
-            ? `<div class="cancelled-banner">Đơn hàng này đã bị hủy. Vui lòng liên hệ hotline 1900 6868 nếu bạn cần hỗ trợ thêm.</div>`
+            ? `<div class="cancelled-banner">Đơn hàng này đã bị hủy. Vui lòng liên hệ Zalo <a href="https://zalo.me/0708776481" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;font-weight:700;">0708776481</a> hoặc email <a href="mailto:tranminhhoang18111993@gmail.com" style="color:inherit;text-decoration:underline;">tranminhhoang18111993@gmail.com</a> nếu bạn cần hỗ trợ thêm.</div>`
             : `<div class="order-stepper">
                 ${stepsOrder
                   .map((s, idx) => {

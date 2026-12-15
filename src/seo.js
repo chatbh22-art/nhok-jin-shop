@@ -184,6 +184,8 @@ function renderHomePageHtml(indexHtmlTemplate, origin, products = []) {
       url: canonicalUrl,
       logo: logoUrl,
       image: logoUrl,
+      telephone: '+84708776481',
+      email: 'tranminhhoang18111993@gmail.com',
       priceRange: '₫₫',
       description: desc
     },
@@ -451,8 +453,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=5">
-  <link rel="stylesheet" href="/css/store.css?v=5">
+  <link rel="stylesheet" href="/css/tokens.css?v=6">
+  <link rel="stylesheet" href="/css/store.css?v=6">
   <script type="application/ld+json">${safeJsonLd({ '@context': 'https://schema.org', '@graph': ldGraph })}</script>
 </head>
 <body>
@@ -638,6 +640,17 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
           <p style="margin:0;font-size:13.5px;max-width:44ch;">
             Cửa hàng trực tuyến chuyên thiết bị công nghệ, âm thanh, sạc nhanh và gia dụng thông minh với chính sách kiểm hàng trước khi thanh toán COD.
           </p>
+          <div class="footer-contact-list" aria-label="Thông tin liên hệ Nhok Jin Shop">
+            <a class="footer-contact-link" href="https://zalo.me/0708776481" target="_blank" rel="noopener noreferrer" aria-label="Nhắn Zalo số điện thoại 0708776481">
+              <span>📞</span>
+              <span>SĐT / Zalo: <strong style="color:#fff;">0708776481</strong></span>
+              <span class="footer-zalo-pill">Zalo</span>
+            </a>
+            <a class="footer-contact-link" href="mailto:tranminhhoang18111993@gmail.com">
+              <span>✉️</span>
+              <span>Email: <strong style="color:#fff;">tranminhhoang18111993@gmail.com</strong></span>
+            </a>
+          </div>
         </div>
         <div>
           <h3 class="footer-heading">Mua sắm nhanh</h3>
@@ -651,8 +664,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
         <div>
           <h3 class="footer-heading">Hỗ trợ khách hàng</h3>
           <ul class="footer-links">
-            <li>Hotline: <strong style="color:#fff;">1900 6868</strong> (8:00 - 22:00)</li>
-            <li>Email: cskh@nhokjinshop.vn</li>
+            <li>Zalo tư vấn: <a href="https://zalo.me/0708776481" target="_blank" rel="noopener noreferrer" style="color:#fff;font-weight:600;">0708776481</a></li>
+            <li>Email: <a href="mailto:tranminhhoang18111993@gmail.com" style="color:#fff;font-weight:500;">tranminhhoang18111993@gmail.com</a></li>
             <li>Thanh toán COD toàn quốc — Đồng kiểm khi nhận</li>
           </ul>
         </div>
@@ -1010,8 +1023,8 @@ function renderNotFoundPageHtml(origin) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=5">
-  <link rel="stylesheet" href="/css/store.css?v=5">
+  <link rel="stylesheet" href="/css/tokens.css?v=6">
+  <link rel="stylesheet" href="/css/store.css?v=6">
 </head>
 <body class="seo-404-body">
   <main class="seo-404-wrap">

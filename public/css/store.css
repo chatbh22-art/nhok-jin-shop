@@ -1156,6 +1156,46 @@
   color: #ffffff;
 }
 
+.footer-contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.footer-contact-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-dark);
+  color: #e5e7eb;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.footer-contact-link:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-dark-strong);
+  color: #ffffff;
+}
+
+.footer-zalo-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: #0068ff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
 .footer-bottom {
   display: flex;
   align-items: center;
