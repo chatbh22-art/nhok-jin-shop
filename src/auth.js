@@ -31,15 +31,16 @@ function verifyPassword(password, storedHash) {
   }
 }
 
-async function createSession(db, adminId) {
+async function createSession(db, adminId, options = {}) {
   await db.run("DELETE FROM admin_sessions WHERE expires_at <= datetime('now')");
   const token = crypto.randomBytes(32).toString('hex');
+  const days = Math.max(1, Math.min(90, Math.floor(Number(options.days) || 1)));
   await db.run(
-    "INSERT INTO admin_sessions (token, admin_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))",
+    `INSERT INTO admin_sessions (token, admin_id, expires_at) VALUES (?, ?, datetime('now', '+${days} days'))`,
     [token, Number(adminId)]
   );
   const row = await db.get('SELECT expires_at FROM admin_sessions WHERE token = ?', [token]);
-  return { token, expiresAt: row ? row.expires_at : null };
+  return { token, expiresAt: row ? row.expiresAt || row.expires_at : null };
 }
 
 function parseCookies(cookieHeader) {
@@ -61,6 +62,16 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
+function extractAdminToken(req) {
+  const authHeader = String(req?.headers?.authorization || '').trim();
+  if (/^Bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (bearer) return bearer;
+  }
+  const cookies = parseCookies(req?.headers?.cookie);
+  return cookies[COOKIE_NAME] || '';
+}
+
 function isHttpsRequest(req) {
   if (req.secure) return true;
   const forwardedProto = req.headers['x-forwarded-proto'];
@@ -70,13 +81,13 @@ function isHttpsRequest(req) {
   return false;
 }
 
-function setSessionCookie(req, res, token) {
+function setSessionCookie(req, res, token, maxAgeSeconds = SESSION_MAX_AGE_SECONDS) {
   const parts = [
     `${COOKIE_NAME}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'Path=/',
     'SameSite=Lax',
-    `Max-Age=${SESSION_MAX_AGE_SECONDS}`
+    `Max-Age=${Math.max(60, Math.floor(Number(maxAgeSeconds) || SESSION_MAX_AGE_SECONDS))}`
   ];
   if (isHttpsRequest(req)) {
     parts.push('Secure');
@@ -105,12 +116,15 @@ function requireAdmin(db) {
     JOIN admins a ON a.id = s.admin_id
     WHERE s.token = ? AND s.expires_at > datetime('now')
   `;
-  const refreshSql = "UPDATE admin_sessions SET expires_at = datetime('now', '+1 day') WHERE token = ?";
+  const refreshSql = `
+    UPDATE admin_sessions
+    SET expires_at = CASE WHEN expires_at < datetime('now', '+1 day') THEN datetime('now', '+1 day') ELSE expires_at END
+    WHERE token = ?
+  `;
 
   return async function adminAuthMiddleware(req, res, next) {
     try {
-      const cookies = parseCookies(req.headers.cookie);
-      const token = cookies[COOKIE_NAME];
+      const token = extractAdminToken(req);
       if (!token) {
         return res.status(401).json({ error: 'Vui lòng đăng nhập quản trị viên.' });
       }
@@ -176,6 +190,7 @@ module.exports = {
   verifyPassword,
   createSession,
   parseCookies,
+  extractAdminToken,
   setSessionCookie,
   clearSessionCookie,
   requireAdmin,

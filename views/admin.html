@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=8">
-  <link rel="stylesheet" href="/css/admin.css?v=8">
+  <link rel="stylesheet" href="/css/tokens.css?v=9">
+  <link rel="stylesheet" href="/css/admin.css?v=9">
 </head>
 <body class="admin-body">
   <!-- Login Screen -->
@@ -48,7 +48,8 @@
       </form>
 
       <div style="margin-top:16px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-silver btn-sm" id="loginInstallAppBtn" data-pwa-install>📲 Cài App Admin</button>
+        <a href="/downloads/NhokJinAdmin.apk" class="btn btn-promo btn-sm" data-apk-download download="NhokJinAdmin.apk">🤖 Tải App Android (.APK)</a>
+        <button type="button" class="btn btn-silver btn-sm" id="loginInstallAppBtn" data-pwa-install>📲 Cài PWA</button>
         <a href="/" class="btn btn-silver btn-sm">← Quay lại Cửa hàng</a>
       </div>
     </div>
@@ -345,9 +346,10 @@
               </div>
 
               <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;">
+                <a href="/downloads/NhokJinAdmin.apk" class="btn btn-promo" data-apk-download download="NhokJinAdmin.apk">🤖 Tải App Android (.APK)</a>
                 <button type="button" class="btn btn-promo" id="enablePushBtn">🔔 Bật thông báo đẩy nền</button>
                 <button type="button" class="btn btn-outline" id="testBellBtn">🔊 Thử chuông &amp; thông báo</button>
-                <button type="button" class="btn btn-silver" id="cardInstallAppBtn" data-pwa-install>📲 Cài App ra MH chính</button>
+                <button type="button" class="btn btn-silver" id="cardInstallAppBtn" data-pwa-install>📲 Cài App PWA</button>
               </div>
 
               <div class="push-guide-grid">
@@ -585,6 +587,6 @@
   <!-- Top-Right New Order Push Notifications -->
   <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
 
-  <script type="module" src="/js/admin.js?v=8"></script>
+  <script type="module" src="/js/admin.js?v=9"></script>
 </body>
 </html>

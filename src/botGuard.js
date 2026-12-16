@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { parseCookies, COOKIE_NAME: ADMIN_COOKIE_NAME } = require('./auth');
+const { parseCookies, extractAdminToken } = require('./auth');
 
 const HUMAN_COOKIE_NAME = 'nj_human_verified';
 const HUMAN_MAX_AGE_SECONDS = 43200; // 12 hours
@@ -62,8 +62,7 @@ function isHumanVerified(req) {
 }
 
 async function hasValidAdminSession(db, req) {
-  const cookies = parseCookies(req.headers.cookie);
-  const adminToken = cookies[ADMIN_COOKIE_NAME];
+  const adminToken = extractAdminToken(req);
   if (!adminToken) return false;
   const row = await db.get(
     "SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > datetime('now')",

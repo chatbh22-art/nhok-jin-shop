@@ -686,7 +686,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v8/);
+  assert.match(swRes.data, /nj-shop-static-v9/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -842,7 +842,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=8/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=9/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -1312,13 +1312,13 @@ test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notific
   // Storefront, SSR PDP, SW, and Admin portal include new Chat & Push elements
   const homeHtml = await reqJson('/', { useHuman: false });
   assert.equal(homeHtml.status, 200);
-  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=8/);
+  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=9/);
 
   const pdpHtml = await reqJson(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`, {
     useHuman: false
   });
   assert.equal(pdpHtml.status, 200);
-  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=8/);
+  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=9/);
 
   const swJs = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swJs.status, 200);
@@ -1473,4 +1473,64 @@ test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notific
     { useHuman: false }
   );
   assert.equal(afterDel.status, 404);
+});
+
+test('14. Native Android Admin mobile login, Bearer auth without bot-gate, and signed APK download', async () => {
+  const noAppHeader = await fetch(`${baseUrl}/api/admin/mobile-login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'newpass456' })
+  });
+  assert.equal(noAppHeader.status, 400);
+
+  const badPassRes = await fetch(`${baseUrl}/api/admin/mobile-login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-NJ-App': 'android-admin'
+    },
+    body: JSON.stringify({ username: 'admin', password: 'wrong-password' })
+  });
+  assert.equal(badPassRes.status, 401);
+
+  const loginRes = await fetch(`${baseUrl}/api/admin/mobile-login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-NJ-App': 'android-admin'
+    },
+    body: JSON.stringify({ username: 'admin', password: 'newpass456' })
+  });
+  assert.equal(loginRes.status, 200);
+  const loginData = await loginRes.json();
+  assert.ok(typeof loginData.token === 'string' && loginData.token.length >= 20);
+  assert.equal(loginData.admin?.username, 'admin');
+  assert.equal(loginData.admin_path, '/nj-portal-quan-tri');
+
+  const notifRes = await fetch(`${baseUrl}/api/admin/orders/notifications`, {
+    headers: { Authorization: `Bearer ${loginData.token}` }
+  });
+  assert.equal(notifRes.status, 200);
+  const notifData = await notifRes.json();
+  assert.ok('latest_id' in notifData);
+  assert.ok('pending_count' in notifData);
+  assert.ok('unread_chat_count' in notifData);
+
+  const portalRes = await fetch(`${baseUrl}/nj-portal-quan-tri`, {
+    headers: { Cookie: `nj_admin_session=${loginData.token}` },
+    redirect: 'manual'
+  });
+  assert.equal(portalRes.status, 200);
+  const portalHtml = await portalRes.text();
+  assert.match(portalHtml, /\/downloads\/NhokJinAdmin\.apk/);
+
+  const apkRes = await fetch(`${baseUrl}/downloads/NhokJinAdmin.apk`);
+  assert.equal(apkRes.status, 200);
+  assert.match(apkRes.headers.get('content-type') || '', /application\/vnd\.android\.package-archive/);
+  const apkBuf = Buffer.from(await apkRes.arrayBuffer());
+  assert.ok(apkBuf.length > 20000);
+  assert.equal(apkBuf[0], 0x50);
+  assert.equal(apkBuf[1], 0x4b);
+  assert.equal(apkBuf[2], 0x03);
+  assert.equal(apkBuf[3], 0x04);
 });

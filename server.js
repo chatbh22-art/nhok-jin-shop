@@ -4,6 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { initDb } = require('./src/db');
+const {
+  verifyPassword,
+  createSession,
+  setSessionCookie,
+  checkLoginRateLimit,
+  recordFailedLogin,
+  clearFailedLogins
+} = require('./src/auth');
 const { asyncHandler } = require('./src/utils/helpers');
 const { createPublicRouter, formatProductRow } = require('./src/routes/public');
 const { createAdminRouter } = require('./src/routes/admin');
@@ -136,6 +144,16 @@ async function createApp(customDbPath, options = {}) {
       return res.send(Buffer.from(asset.data_base64, 'base64'));
     })
   );
+  app.get('/downloads/NhokJinAdmin.apk', (_req, res) => {
+    const apkPath = path.join(publicDir, 'downloads', 'NhokJinAdmin.apk');
+    if (!fs.existsSync(apkPath)) {
+      return res.status(404).json({ error: 'Chưa có tệp cài đặt APK.' });
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="NhokJinAdmin.apk"');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(apkPath);
+  });
   app.use('/uploads', express.static(uploadsDir, { maxAge: '7d' }));
   app.use(express.static(publicDir, { index: false }));
 
@@ -202,6 +220,50 @@ async function createApp(customDbPath, options = {}) {
   app.get('*/manifest.json', (_req, res) => {
     res.status(404).json({ error: 'Manifest không tồn tại.' });
   });
+
+  // Native Android Admin App login endpoint (30-day session token; bypasses browser CAPTCHA gate)
+  app.post(
+    '/api/admin/mobile-login',
+    asyncHandler(async (req, res) => {
+      if (String(req.headers['x-nj-app'] || '').trim() !== 'android-admin') {
+        return res.status(400).json({ error: 'Thiếu định danh ứng dụng di động hợp lệ.' });
+      }
+      const rateCheck = checkLoginRateLimit(req);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({
+          error: `Bạn đã thử sai quá nhiều lần. Vui lòng thử lại sau ${rateCheck.retryMinutes} phút.`
+        });
+      }
+
+      const username = String(req.body?.username || '').trim();
+      const password = String(req.body?.password || '');
+      if (!username || !password) {
+        return res.status(400).json({ error: 'Vui lòng nhập tên đăng nhập và mật khẩu.' });
+      }
+
+      const admin = await db.get('SELECT * FROM admins WHERE username = ?', [username]);
+      if (!admin || !verifyPassword(password, admin.password_hash)) {
+        recordFailedLogin(req);
+        return res.status(401).json({ error: 'Tên đăng nhập hoặc mật khẩu không chính xác.' });
+      }
+
+      clearFailedLogins(req);
+      const session = await createSession(db, admin.id, { days: 30 });
+      setSessionCookie(req, res, session.token, 30 * 86400);
+
+      return res.json({
+        token: session.token,
+        expires_at: session.expiresAt,
+        admin: {
+          id: admin.id,
+          username: admin.username,
+          full_name: admin.full_name
+        },
+        admin_path: adminPath,
+        storage: db.mode
+      });
+    })
+  );
 
   // 7. Public chatbot/live-chat, protected admin & action endpoints, open read-only catalog APIs for SEO
   app.use('/api/chat', createPublicChatRouter(db, { adminPath }));

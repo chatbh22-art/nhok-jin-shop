@@ -7,3 +7,5 @@ uploads/
 *.sqlite-wal
 .DS_Store
 *.log
+android-admin-app/build/
+*.jks

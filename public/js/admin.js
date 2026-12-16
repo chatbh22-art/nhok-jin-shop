@@ -1232,8 +1232,24 @@ function updatePushUi() {
   const badge = document.getElementById('pushStatusBadge');
   const countEl = document.getElementById('pushDeviceCount');
   const enableBtn = document.getElementById('enablePushBtn');
+  const isAndroidNative = Boolean(window.NjAndroidApp && typeof window.NjAndroidApp.isNativeApp === 'function' && window.NjAndroidApp.isNativeApp());
 
   if (countEl) countEl.textContent = String(state.pushDeviceCount || 0);
+
+  if (isAndroidNative) {
+    document.querySelectorAll('[data-pwa-install], [data-apk-download]').forEach((el) => {
+      el.style.display = 'none';
+    });
+    if (badge) {
+      badge.textContent = '✅ Đang chạy trên App Android (Chuông nền bật)';
+      badge.className = 'push-status-pill push-status-on';
+    }
+    if (enableBtn) {
+      enableBtn.style.display = 'none';
+    }
+    updateOrderAlertToggleUi();
+    return;
+  }
 
   if (badge) {
     if (!state.pushSupported) {
@@ -1361,6 +1377,13 @@ async function toggleAdminWebPush() {
 async function handleTestBell() {
   unlockAudioContext();
   playNewOrderChime({ force: true });
+  if (window.NjAndroidApp && typeof window.NjAndroidApp.testBell === 'function') {
+    try {
+      window.NjAndroidApp.testBell();
+    } catch {
+      // ignore bridge error
+    }
+  }
   await showAdminSystemNotification(
     '🔔 Thử chuông Nhok Jin Admin',
     'Chuông, rung và thông báo đang hoạt động tốt trên thiết bị của bạn!',
@@ -2200,11 +2223,21 @@ function bindAdminEvents() {
     await apiFetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
     state.admin = null;
     state.lastSeenOrderId = null;
+    state.lastSeenChatMsgId = null;
     state.notifiedOrderIds.clear();
+    state.notifiedChatMsgIds.clear();
     state.newOrderIds.clear();
     clearAllOrderNotifications();
     updatePendingOrdersBadge(0);
+    updateUnreadChatBadge(0);
     showLoginView();
+    if (window.NjAndroidApp && typeof window.NjAndroidApp.onLogout === 'function') {
+      try {
+        window.NjAndroidApp.onLogout();
+      } catch {
+        // ignore bridge errors
+      }
+    }
     showToast('Đã đăng xuất khỏi hệ thống.', 'info');
   });
 
