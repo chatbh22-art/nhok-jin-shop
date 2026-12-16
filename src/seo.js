@@ -453,8 +453,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/store.css?v=9">
+  <link rel="stylesheet" href="/css/tokens.css?v=10">
+  <link rel="stylesheet" href="/css/store.css?v=10">
   <script type="application/ld+json">${safeJsonLd({ '@context': 'https://schema.org', '@graph': ldGraph })}</script>
 </head>
 <body>
@@ -1026,7 +1026,7 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
       }
     })();
   </script>
-  <script type="module" src="/js/chatWidget.js?v=9"></script>
+  <script type="module" src="/js/chatWidget.js?v=10"></script>
 </body>
 </html>`;
 }
@@ -1043,8 +1043,8 @@ function renderNotFoundPageHtml(origin) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/store.css?v=9">
+  <link rel="stylesheet" href="/css/tokens.css?v=10">
+  <link rel="stylesheet" href="/css/store.css?v=10">
 </head>
 <body class="seo-404-body">
   <main class="seo-404-wrap">

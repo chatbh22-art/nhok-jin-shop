@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=9">
-  <link rel="stylesheet" href="/css/admin.css?v=9">
+  <link rel="stylesheet" href="/css/tokens.css?v=10">
+  <link rel="stylesheet" href="/css/admin.css?v=10">
 </head>
 <body class="admin-body">
   <!-- Login Screen -->
@@ -541,6 +541,94 @@
     </div>
   </div>
 
+  <!-- Shipping Label / Invoice Print Preview Modal -->
+  <div class="modal-backdrop" id="shippingLabelBackdrop" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-label" role="dialog" aria-modal="true" aria-labelledby="shippingLabelTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="shippingLabelTitle">🖨️ Phiếu giao hàng &amp; Hóa đơn (Chuẩn TikTok Shop / J&amp;T)</h2>
+        <button type="button" class="modal-close" id="closeShippingLabelBtn" aria-label="Đóng xem trước phiếu in">✕</button>
+      </div>
+      <div class="modal-body sl-modal-body">
+        <div class="sl-modal-layout">
+          <aside class="sl-controls">
+            <div class="field">
+              <label for="slPaperSize">Khổ giấy in</label>
+              <select class="select" id="slPaperSize">
+                <option value="a6" selected>A6 Tem vận đơn (100×150mm)</option>
+                <option value="a5">A5 Nửa trang (148×210mm)</option>
+                <option value="a4">A4 Hóa đơn đầy đủ</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="slCarrier">Đơn vị vận chuyển</label>
+              <select class="select" id="slCarrier">
+                <option value="J&amp;T Express">J&amp;T Express</option>
+                <option value="Giao Hàng Nhanh (GHN)">Giao Hàng Nhanh (GHN)</option>
+                <option value="GHTK">GHTK</option>
+                <option value="Viettel Post">Viettel Post</option>
+                <option value="Tự giao COD">Tự giao COD</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="slTrackingCode">Mã vận đơn (nếu đã lên đơn hãng)</label>
+              <input type="text" class="input mono" id="slTrackingCode" placeholder="VD: 841234567890 — trống = dùng mã đơn">
+            </div>
+
+            <div class="field">
+              <label for="slSortingCode">Mã phân loại / Bưu cục</label>
+              <input type="text" class="input mono" id="slSortingCode" placeholder="VD: 000-G-00-B3 hoặc HCM-Q1">
+            </div>
+
+            <div class="field">
+              <label for="slWeightGrams">Trọng lượng (gram)</label>
+              <input type="number" inputmode="numeric" class="input tabular" id="slWeightGrams" min="50" step="10" value="500">
+            </div>
+
+            <div class="sl-check-group">
+              <label class="checkbox-label">
+                <input type="checkbox" id="slShowItems" checked> Hiện bảng sản phẩm dưới nét đứt
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="slAllowInspect" checked> Cho khách xem hàng trước khi trả tiền
+              </label>
+            </div>
+
+            <details class="sl-sender-details">
+              <summary>📦 Thông tin người gửi (lưu tự động)</summary>
+              <div class="sl-sender-fields">
+                <div class="field">
+                  <label for="slSenderName">Tên Shop / Người gửi</label>
+                  <input type="text" class="input" id="slSenderName" placeholder="Nhok Jin Shop">
+                </div>
+                <div class="field">
+                  <label for="slSenderPhone">SĐT người gửi</label>
+                  <input type="tel" class="input" id="slSenderPhone" placeholder="0708776481">
+                </div>
+                <div class="field">
+                  <label for="slSenderAddress">Địa chỉ kho gửi</label>
+                  <textarea class="textarea" id="slSenderAddress" rows="2" placeholder="Địa chỉ gửi hàng..."></textarea>
+                </div>
+              </div>
+            </details>
+
+            <div class="sl-action-stack">
+              <button type="button" class="btn btn-promo" id="slPrintNowBtn">🖨️ In phiếu ngay</button>
+              <button type="button" class="btn btn-outline" id="slSaveShippingBtn">💾 Lưu mã vận đơn</button>
+              <button type="button" class="btn btn-outline" id="slCopyJntBtn">📋 Copy lên đơn J&amp;T</button>
+            </div>
+            <p class="field-hint">Mẹo: Lên đơn trên app/web J&amp;T Express, dán mã vận đơn vào ô trên để máy quét bưu cục quét trực tiếp mã vạch trên tem này.</p>
+          </aside>
+
+          <div class="sl-preview-stage">
+            <div class="sl-preview-canvas" id="shippingLabelPreview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Confirmation Modal -->
   <div class="modal-backdrop" id="confirmModalBackdrop" aria-hidden="true">
     <div class="modal-dialog modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
@@ -586,6 +674,9 @@
 
   <!-- Top-Right New Order Push Notifications -->
   <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
+
+  <!-- Dedicated Printable Container -->
+  <div id="printLabelRoot" class="print-label-root" aria-hidden="true"></div>
 
   <script type="module" src="/js/admin.js?v=10"></script>
 </body>

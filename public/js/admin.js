@@ -8,6 +8,12 @@ import {
   showToast
 } from './utils.js';
 import { initPwa } from './pwa.js';
+import {
+  buildShippingLabelHtml,
+  buildJntCopyText,
+  getSavedSenderInfo,
+  saveSenderInfo
+} from './shippingLabel.js?v=10';
 
 const TAB_TITLES = {
   stats: 'Thống kê doanh thu',
@@ -29,6 +35,7 @@ const state = {
   confirmCallback: null,
   formGallery: [],
   formVariantGroups: [],
+  activePrintOrder: null,
   orderPollTimer: null,
   lastSeenOrderId: null,
   lastSeenChatMsgId: null,
@@ -898,6 +905,13 @@ function renderOrdersTable() {
               ${isNew ? '<span class="order-new-pill">MỚI</span>' : ''}
             </div>
             ${o.voucher_code ? `<div class="mono" style="font-size:11px;color:#047857;">Mã: ${escapeHtml(o.voucher_code)}</div>` : ''}
+            ${
+              o.tracking_code || o.shipping_carrier
+                ? `<div class="mono" style="font-size:11px;color:#0369a1;margin-top:2px;">🚚 ${escapeHtml(
+                    [o.shipping_carrier, o.tracking_code].filter(Boolean).join(' · ')
+                  )}</div>`
+                : ''
+            }
           </td>
           <td>
             <div style="font-weight:700;">${escapeHtml(o.customer_name)}</div>
@@ -916,6 +930,7 @@ function renderOrdersTable() {
             </select>
           </td>
           <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-print-order="${o.id}">🖨️ In phiếu</button>
             <button type="button" class="btn btn-outline btn-sm" data-edit-order="${o.id}">Chi tiết</button>
             <button type="button" class="btn btn-danger btn-sm" data-delete-order="${o.id}">Xóa</button>
           </td>
@@ -938,6 +953,16 @@ function openOrderEditModal(order) {
         `<option value="${k}" ${order.status === k ? 'selected' : ''}>${m.dot ? `${m.dot} ` : ''}${m.label}</option>`
     )
     .join('');
+
+  const carrierList = ['J&T Express', 'Giao Hàng Nhanh (GHN)', 'GHTK', 'Viettel Post', 'Tự giao COD'];
+  const carrierOpts =
+    `<option value="">Chọn / Tự giao COD</option>` +
+    carrierList
+      .map(
+        (c) =>
+          `<option value="${escapeHtml(c)}" ${order.shipping_carrier === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+      )
+      .join('');
 
   const itemsRows = (order.items || [])
     .map(
@@ -987,6 +1012,28 @@ function openOrderEditModal(order) {
       <div class="field">
         <label for="ordNote">Ghi chú đơn hàng</label>
         <input type="text" class="input" id="ordNote" value="${escapeHtml(order.note)}">
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="ordCarrier">Đơn vị vận chuyển</label>
+          <select class="select" id="ordCarrier">${carrierOpts}</select>
+        </div>
+        <div class="field">
+          <label for="ordTrackingCode">Mã vận đơn</label>
+          <input type="text" class="input mono" id="ordTrackingCode" value="${escapeHtml(order.tracking_code || '')}" placeholder="VD: 841234567890">
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="ordSortingCode">Mã phân loại / Bưu cục</label>
+          <input type="text" class="input mono" id="ordSortingCode" value="${escapeHtml(order.sorting_code || '')}" placeholder="VD: 000-G-00-B3">
+        </div>
+        <div class="field">
+          <label for="ordWeightGrams">Trọng lượng (gram)</label>
+          <input type="number" inputmode="numeric" class="input tabular" id="ordWeightGrams" min="50" step="10" value="${Math.max(50, Number(order.weight_grams) || 500)}">
+        </div>
       </div>
 
       <div class="form-grid-2">
@@ -1048,7 +1095,26 @@ function openOrderEditModal(order) {
   document.getElementById('ordDiscount').addEventListener('input', updatePreview);
   document.getElementById('ordShippingFee').addEventListener('input', updatePreview);
   document.getElementById('cancelOrderEditBtn').onclick = closeOrderEditModal;
-  document.getElementById('printOrderBtn').onclick = () => window.print();
+  document.getElementById('printOrderBtn').onclick = () => {
+    const disc = Math.max(0, Number(document.getElementById('ordDiscount').value) || 0);
+    const ship = Math.max(0, Number(document.getElementById('ordShippingFee').value) || 0);
+    const draftOrder = {
+      ...order,
+      customer_name: document.getElementById('ordCustName').value.trim() || order.customer_name,
+      customer_phone: document.getElementById('ordCustPhone').value.trim() || order.customer_phone,
+      customer_email: document.getElementById('ordCustEmail').value.trim(),
+      shipping_address: document.getElementById('ordAddress').value.trim() || order.shipping_address,
+      note: document.getElementById('ordNote').value.trim(),
+      shipping_carrier: document.getElementById('ordCarrier').value,
+      tracking_code: document.getElementById('ordTrackingCode').value.trim().toUpperCase(),
+      sorting_code: document.getElementById('ordSortingCode').value.trim().toUpperCase(),
+      weight_grams: Math.max(50, Number(document.getElementById('ordWeightGrams').value) || 500),
+      discount_amount: disc,
+      shipping_fee: ship,
+      total_amount: Math.max(0, order.subtotal - disc + ship)
+    };
+    openShippingLabelModal(draftOrder);
+  };
 
   document.getElementById('orderEditForm').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -1065,6 +1131,10 @@ function openOrderEditModal(order) {
           customer_email: document.getElementById('ordCustEmail').value.trim(),
           shipping_address: document.getElementById('ordAddress').value.trim(),
           note: document.getElementById('ordNote').value.trim(),
+          shipping_carrier: document.getElementById('ordCarrier').value,
+          tracking_code: document.getElementById('ordTrackingCode').value.trim().toUpperCase(),
+          sorting_code: document.getElementById('ordSortingCode').value.trim().toUpperCase(),
+          weight_grams: Math.max(50, Number(document.getElementById('ordWeightGrams').value) || 500),
           discount_amount: Number(document.getElementById('ordDiscount').value),
           shipping_fee: Number(document.getElementById('ordShippingFee').value),
           status: document.getElementById('ordStatus').value
@@ -1091,6 +1161,139 @@ function closeOrderEditModal() {
   const backdrop = document.getElementById('orderEditBackdrop');
   backdrop.classList.remove('is-open');
   backdrop.setAttribute('aria-hidden', 'true');
+}
+
+function ensurePrintPageStyle(paperSize) {
+  let styleEl = document.getElementById('dynamicPrintPageStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'dynamicPrintPageStyle';
+    document.head.appendChild(styleEl);
+  }
+  if (paperSize === 'a6') {
+    styleEl.textContent = '@page { size: 100mm 150mm; margin: 2mm; }';
+  } else if (paperSize === 'a5') {
+    styleEl.textContent = '@page { size: A5 portrait; margin: 4mm; }';
+  } else {
+    styleEl.textContent = '@page { size: A4 portrait; margin: 8mm; }';
+  }
+}
+
+function readShippingLabelControls() {
+  const carrierEl = document.getElementById('slCarrier');
+  const paperEl = document.getElementById('slPaperSize');
+  const trackEl = document.getElementById('slTrackingCode');
+  const sortEl = document.getElementById('slSortingCode');
+  const weightEl = document.getElementById('slWeightGrams');
+  const showItemsEl = document.getElementById('slShowItems');
+  const inspectEl = document.getElementById('slAllowInspect');
+  const senderNameEl = document.getElementById('slSenderName');
+  const senderPhoneEl = document.getElementById('slSenderPhone');
+  const senderAddrEl = document.getElementById('slSenderAddress');
+
+  const sender = saveSenderInfo({
+    name: senderNameEl ? senderNameEl.value : '',
+    phone: senderPhoneEl ? senderPhoneEl.value : '',
+    address: senderAddrEl ? senderAddrEl.value : ''
+  });
+
+  return {
+    paperSize: paperEl ? paperEl.value : 'a6',
+    carrier: carrierEl ? carrierEl.value : 'J&T Express',
+    trackingCode: trackEl ? trackEl.value.trim().toUpperCase() : '',
+    sortingCode: sortEl ? sortEl.value.trim().toUpperCase() : '',
+    weightGrams: Math.max(50, Number(weightEl?.value) || 500),
+    showItems: showItemsEl ? showItemsEl.checked : true,
+    allowInspect: inspectEl ? inspectEl.checked : true,
+    sender,
+    originUrl: window.location.origin
+  };
+}
+
+function renderActiveShippingLabel() {
+  if (!state.activePrintOrder) return;
+  const opts = readShippingLabelControls();
+  const html = buildShippingLabelHtml(state.activePrintOrder, opts);
+  const preview = document.getElementById('shippingLabelPreview');
+  const printRoot = document.getElementById('printLabelRoot');
+  if (preview) preview.innerHTML = html;
+  if (printRoot) printRoot.innerHTML = html;
+  ensurePrintPageStyle(opts.paperSize);
+}
+
+function openShippingLabelModal(order) {
+  if (!order) return;
+  if (state.newOrderIds.delete(order.id)) {
+    renderOrdersTable();
+  }
+  state.activePrintOrder = { ...order };
+
+  const sender = getSavedSenderInfo();
+  const carrierEl = document.getElementById('slCarrier');
+  const trackEl = document.getElementById('slTrackingCode');
+  const sortEl = document.getElementById('slSortingCode');
+  const weightEl = document.getElementById('slWeightGrams');
+  const senderNameEl = document.getElementById('slSenderName');
+  const senderPhoneEl = document.getElementById('slSenderPhone');
+  const senderAddrEl = document.getElementById('slSenderAddress');
+
+  if (carrierEl) {
+    const preferred = order.shipping_carrier || 'J&T Express';
+    const hasMatch = Array.from(carrierEl.options).some((opt) => opt.value === preferred);
+    if (!hasMatch && preferred) {
+      const opt = document.createElement('option');
+      opt.value = preferred;
+      opt.textContent = preferred;
+      carrierEl.appendChild(opt);
+    }
+    carrierEl.value = preferred;
+  }
+  if (trackEl) trackEl.value = order.tracking_code || '';
+  if (sortEl) sortEl.value = order.sorting_code || '';
+  if (weightEl) weightEl.value = String(Math.max(50, Number(order.weight_grams) || 500));
+  if (senderNameEl) senderNameEl.value = sender.name;
+  if (senderPhoneEl) senderPhoneEl.value = sender.phone;
+  if (senderAddrEl) senderAddrEl.value = sender.address;
+
+  renderActiveShippingLabel();
+
+  const backdrop = document.getElementById('shippingLabelBackdrop');
+  backdrop.classList.add('is-open');
+  backdrop.setAttribute('aria-hidden', 'false');
+}
+
+function closeShippingLabelModal() {
+  const backdrop = document.getElementById('shippingLabelBackdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('is-open');
+  backdrop.setAttribute('aria-hidden', 'true');
+  state.activePrintOrder = null;
+}
+
+async function copyTextSafe(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
 }
 
 /* ==================== NEW ORDER PUSH NOTIFICATIONS ==================== */
@@ -2478,6 +2681,95 @@ function bindAdminEvents() {
     if (e.target.id === 'orderEditBackdrop') closeOrderEditModal();
   });
 
+  // Shipping label modal controls
+  document.getElementById('closeShippingLabelBtn').addEventListener('click', closeShippingLabelModal);
+  document.getElementById('shippingLabelBackdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'shippingLabelBackdrop') closeShippingLabelModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('shippingLabelBackdrop')?.classList.contains('is-open')) {
+      closeShippingLabelModal();
+    }
+  });
+  ['slPaperSize', 'slCarrier', 'slShowItems', 'slAllowInspect'].forEach((elId) => {
+    const el = document.getElementById(elId);
+    if (el) el.addEventListener('change', renderActiveShippingLabel);
+  });
+  [
+    'slTrackingCode',
+    'slSortingCode',
+    'slWeightGrams',
+    'slSenderName',
+    'slSenderPhone',
+    'slSenderAddress'
+  ].forEach((elId) => {
+    const el = document.getElementById(elId);
+    if (el) el.addEventListener('input', renderActiveShippingLabel);
+  });
+  document.getElementById('slCopyJntBtn').addEventListener('click', async () => {
+    if (!state.activePrintOrder) return;
+    const opts = readShippingLabelControls();
+    const text = buildJntCopyText(
+      { ...state.activePrintOrder, weight_grams: opts.weightGrams },
+      opts.sender
+    );
+    const ok = await copyTextSafe(text);
+    showToast(
+      ok
+        ? 'Đã copy thông tin đơn hàng để dán sang J&T Express!'
+        : 'Không thể tự động copy, vui lòng thử lại.',
+      ok ? 'success' : 'error'
+    );
+  });
+  document.getElementById('slSaveShippingBtn').addEventListener('click', async () => {
+    if (!state.activePrintOrder) return;
+    const btn = document.getElementById('slSaveShippingBtn');
+    const opts = readShippingLabelControls();
+    btn.disabled = true;
+    btn.textContent = 'Đang lưu...';
+    try {
+      const res = await apiFetch(`/api/admin/orders/${state.activePrintOrder.id}`, {
+        method: 'PUT',
+        body: {
+          shipping_carrier: opts.carrier,
+          tracking_code: opts.trackingCode,
+          sorting_code: opts.sortingCode,
+          weight_grams: opts.weightGrams
+        }
+      });
+      if (res.order) {
+        state.activePrintOrder = { ...res.order };
+        const idx = state.orders.findIndex((o) => o.id === res.order.id);
+        if (idx !== -1) state.orders[idx] = res.order;
+        const ordCarrier = document.getElementById('ordCarrier');
+        const ordTrack = document.getElementById('ordTrackingCode');
+        const ordSort = document.getElementById('ordSortingCode');
+        const ordWeight = document.getElementById('ordWeightGrams');
+        if (
+          ordCarrier &&
+          document.getElementById('orderEditBackdrop')?.classList.contains('is-open')
+        ) {
+          ordCarrier.value = res.order.shipping_carrier || '';
+          if (ordTrack) ordTrack.value = res.order.tracking_code || '';
+          if (ordSort) ordSort.value = res.order.sorting_code || '';
+          if (ordWeight) ordWeight.value = String(res.order.weight_grams || 500);
+        }
+        renderOrdersTable();
+        renderActiveShippingLabel();
+      }
+      showToast('Đã lưu thông tin vận chuyển & mã vận đơn!', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Lưu mã vận đơn';
+    }
+  });
+  document.getElementById('slPrintNowBtn').addEventListener('click', () => {
+    renderActiveShippingLabel();
+    window.print();
+  });
+
   // Confirm modal
   document.getElementById('closeConfirmBtn').addEventListener('click', closeConfirmModal);
   document.getElementById('cancelConfirmBtn').addEventListener('click', closeConfirmModal);
@@ -2514,6 +2806,14 @@ function bindAdminEvents() {
           showToast(err.message, 'error');
         }
       });
+      return;
+    }
+
+    const printOrderBtn = e.target.closest('[data-print-order]');
+    if (printOrderBtn) {
+      const id = Number(printOrderBtn.getAttribute('data-print-order'));
+      const ord = state.orders.find((o) => o.id === id);
+      if (ord) openShippingLabelModal(ord);
       return;
     }
 

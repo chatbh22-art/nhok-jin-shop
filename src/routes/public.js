@@ -531,21 +531,21 @@ function createPublicRouter(db, options = {}) {
         rows = await db.all(
           `
           SELECT * FROM orders
-          WHERE UPPER(order_code) = ? OR customer_phone = ?
+          WHERE UPPER(order_code) = ? OR UPPER(tracking_code) = ? OR customer_phone = ?
           ORDER BY created_at DESC, id DESC
           LIMIT 10
         `,
-          [upperCode, normalizedPhone]
+          [upperCode, upperCode, normalizedPhone]
         );
       } else {
         rows = await db.all(
           `
           SELECT * FROM orders
-          WHERE UPPER(order_code) = ?
+          WHERE UPPER(order_code) = ? OR UPPER(tracking_code) = ?
           ORDER BY created_at DESC, id DESC
           LIMIT 10
         `,
-          [upperCode]
+          [upperCode, upperCode]
         );
       }
 

@@ -971,6 +971,22 @@ function createAdminRouter(db, options = {}) {
           }
 
           const note = req.body?.note !== undefined ? String(req.body.note).trim() : existing.note;
+          const shippingCarrier =
+            req.body?.shipping_carrier !== undefined
+              ? String(req.body.shipping_carrier).trim().slice(0, 60)
+              : existing.shipping_carrier || '';
+          const trackingCode =
+            req.body?.tracking_code !== undefined
+              ? String(req.body.tracking_code).trim().toUpperCase().slice(0, 60)
+              : existing.tracking_code || '';
+          const sortingCode =
+            req.body?.sorting_code !== undefined
+              ? String(req.body.sorting_code).trim().toUpperCase().slice(0, 40)
+              : existing.sorting_code || '';
+          const weightGrams =
+            req.body?.weight_grams !== undefined
+              ? Math.max(50, Math.min(500000, toInt(req.body.weight_grams, 500)))
+              : Math.max(50, Number(existing.weight_grams) || 500);
           const shippingFee =
             req.body?.shipping_fee !== undefined
               ? toInt(req.body.shipping_fee, 0)
@@ -1023,6 +1039,10 @@ function createAdminRouter(db, options = {}) {
               customer_email = ?,
               shipping_address = ?,
               note = ?,
+              shipping_carrier = ?,
+              tracking_code = ?,
+              sorting_code = ?,
+              weight_grams = ?,
               shipping_fee = ?,
               discount_amount = ?,
               total_amount = ?,
@@ -1036,6 +1056,10 @@ function createAdminRouter(db, options = {}) {
               customerEmail,
               shippingAddress,
               note,
+              shippingCarrier,
+              trackingCode,
+              sortingCode,
+              weightGrams,
               shippingFee,
               discountAmount,
               totalAmount,

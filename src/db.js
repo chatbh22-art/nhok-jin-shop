@@ -225,6 +225,10 @@ const SCHEMA_STATEMENTS = [
     voucher_code TEXT NOT NULL DEFAULT '',
     payment_method TEXT NOT NULL DEFAULT 'COD',
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'shipping', 'delivered', 'cancelled')),
+    shipping_carrier TEXT NOT NULL DEFAULT '',
+    tracking_code TEXT NOT NULL DEFAULT '',
+    sorting_code TEXT NOT NULL DEFAULT '',
+    weight_grams INTEGER NOT NULL DEFAULT 500,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
@@ -349,6 +353,30 @@ async function migrateSchema(db) {
     'order_items',
     'variant_label',
     "ALTER TABLE order_items ADD COLUMN variant_label TEXT NOT NULL DEFAULT ''"
+  );
+  await ensureColumn(
+    db,
+    'orders',
+    'shipping_carrier',
+    "ALTER TABLE orders ADD COLUMN shipping_carrier TEXT NOT NULL DEFAULT ''"
+  );
+  await ensureColumn(
+    db,
+    'orders',
+    'tracking_code',
+    "ALTER TABLE orders ADD COLUMN tracking_code TEXT NOT NULL DEFAULT ''"
+  );
+  await ensureColumn(
+    db,
+    'orders',
+    'sorting_code',
+    "ALTER TABLE orders ADD COLUMN sorting_code TEXT NOT NULL DEFAULT ''"
+  );
+  await ensureColumn(
+    db,
+    'orders',
+    'weight_grams',
+    'ALTER TABLE orders ADD COLUMN weight_grams INTEGER NOT NULL DEFAULT 500'
   );
 }
 

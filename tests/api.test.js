@@ -686,7 +686,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v9/);
+  assert.match(swRes.data, /nj-shop-static-v10/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -842,7 +842,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=9/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=10/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -1312,13 +1312,13 @@ test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notific
   // Storefront, SSR PDP, SW, and Admin portal include new Chat & Push elements
   const homeHtml = await reqJson('/', { useHuman: false });
   assert.equal(homeHtml.status, 200);
-  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=9/);
+  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=10/);
 
   const pdpHtml = await reqJson(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`, {
     useHuman: false
   });
   assert.equal(pdpHtml.status, 200);
-  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=9/);
+  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=10/);
 
   const swJs = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swJs.status, 200);
@@ -1591,4 +1591,114 @@ test('15. Admin price inputs allow odd and sub-1000 VND values (e.g. 102500, 500
     cookie: adminCookie
   });
   assert.equal(delRes.status, 200);
+});
+
+test('16. TikTok-Shop-style shipping label SVGs, carrier tracking persistence, and print portal markup', async () => {
+  const { renderCode128Svg, renderQrSvg, buildShippingLabelHtml, buildJntCopyText } = await import(
+    '../public/js/shippingLabel.js'
+  );
+
+  const barcodeSvg = renderCode128Svg('841234567890');
+  assert.match(barcodeSvg, /<svg[^>]+viewBox="0 0 187 64"/);
+  assert.match(barcodeSvg, /<rect /);
+  assert.equal(barcodeSvg.includes('NaN'), false);
+
+  const qrSvg = renderQrSvg('https://nhok-jin-shop.onrender.com/?track=NJ-20261216-ABCD');
+  assert.match(qrSvg, /<svg[^>]+viewBox="0 0 41 41"/);
+  assert.match(qrSvg, /<rect /);
+  assert.equal(qrSvg.includes('NaN'), false);
+
+  const sampleOrder = {
+    id: 42,
+    order_code: 'NJ-20261216-ABCD',
+    customer_name: 'Gia Hao',
+    customer_phone: '0918223344',
+    shipping_address: '29A Nguyễn Đình Chiểu, Đa Kao, Quận 1, TP. Hồ Chí Minh',
+    note: 'Gọi trước khi giao',
+    subtotal: 102500,
+    discount_amount: 0,
+    shipping_fee: 0,
+    total_amount: 102500,
+    created_at: '2026-12-16 03:45:00',
+    items: [
+      {
+        product_name: 'Cáp sạc nhanh 66W RGB',
+        variant_label: 'Đen / 1.2m',
+        unit_price: 102500,
+        quantity: 1,
+        line_total: 102500
+      }
+    ]
+  };
+
+  const labelWithItems = buildShippingLabelHtml(sampleOrder, {
+    paperSize: 'a6',
+    carrier: 'J&T Express',
+    trackingCode: '841234567890',
+    sortingCode: '000-G-00-B3',
+    weightGrams: 500,
+    showItems: true,
+    allowInspect: true
+  });
+  assert.match(labelWithItems, /sl-rail-left/);
+  assert.match(labelWithItems, /sl-rail-right/);
+  assert.match(labelWithItems, /sl-cod-banner/);
+  assert.match(labelWithItems, /J&amp;T EXPRESS/);
+  assert.match(labelWithItems, /841234567890/);
+  assert.match(labelWithItems, /000-G-00-B3/);
+  assert.match(labelWithItems, /0\.500 KG/);
+  assert.match(labelWithItems, /102\.500₫/);
+  assert.match(labelWithItems, /sl-items-section/);
+
+  const labelNoItems = buildShippingLabelHtml(sampleOrder, {
+    paperSize: 'a5',
+    carrier: 'J&T Express',
+    trackingCode: '841234567890',
+    sortingCode: '000-G-00-B3',
+    weightGrams: 500,
+    showItems: false,
+    allowInspect: false
+  });
+  assert.equal(labelNoItems.includes('sl-items-section'), false);
+  assert.match(labelNoItems, /Không đồng kiểm/);
+
+  const jntText = buildJntCopyText(sampleOrder);
+  assert.match(jntText, /Gia Hao/);
+  assert.match(jntText, /102500 VND/);
+  assert.match(jntText, /NJ-20261216-ABCD/);
+
+  const ordListRes = await reqJson('/api/admin/orders', { cookie: adminCookie });
+  assert.equal(ordListRes.status, 200);
+  assert.ok(Array.isArray(ordListRes.data.orders) && ordListRes.data.orders.length > 0);
+  const targetOrdId = ordListRes.data.orders[0].id;
+
+  const updShipRes = await reqJson(`/api/admin/orders/${targetOrdId}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: {
+      shipping_carrier: 'J&T Express',
+      tracking_code: '841234567890',
+      sorting_code: '000-G-00-B3',
+      weight_grams: 750
+    }
+  });
+  assert.equal(updShipRes.status, 200);
+  assert.equal(updShipRes.data.order.shipping_carrier, 'J&T Express');
+  assert.equal(updShipRes.data.order.tracking_code, '841234567890');
+  assert.equal(updShipRes.data.order.sorting_code, '000-G-00-B3');
+  assert.equal(updShipRes.data.order.weight_grams, 750);
+
+  const trackRes = await reqJson('/api/orders/track?q=841234567890');
+  assert.equal(trackRes.status, 200);
+  assert.ok(trackRes.data.orders.some((o) => o.id === targetOrdId && o.tracking_code === '841234567890'));
+
+  const adminPortal = await reqJson('/nj-portal-quan-tri', { cookie: adminCookie });
+  assert.equal(adminPortal.status, 200);
+  assert.match(adminPortal.data, /id="shippingLabelBackdrop"/);
+  assert.match(adminPortal.data, /id="printLabelRoot"/);
+
+  const adminCss = await reqJson('/css/admin.css', { useHuman: false });
+  assert.equal(adminCss.status, 200);
+  assert.match(adminCss.data, /@media print/);
+  assert.match(adminCss.data, /\.sl-cod-banner/);
 });
