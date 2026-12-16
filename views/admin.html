@@ -17,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=7">
-  <link rel="stylesheet" href="/css/admin.css?v=7">
+  <link rel="stylesheet" href="/css/tokens.css?v=8">
+  <link rel="stylesheet" href="/css/admin.css?v=8">
 </head>
 <body class="admin-body">
   <!-- Login Screen -->
@@ -81,9 +81,14 @@
           <span>Quản lý đơn hàng</span>
           <span class="sidebar-pending-badge tabular" id="sidebarPendingOrdersBadge">0</span>
         </button>
+        <button type="button" class="sidebar-btn" id="navChatBtn" data-tab="chat">
+          <span aria-hidden="true">💬</span>
+          <span>Tin nhắn khách</span>
+          <span class="sidebar-pending-badge tabular" id="sidebarUnreadChatBadge">0</span>
+        </button>
         <button type="button" class="sidebar-btn" id="navPasswordBtn" data-tab="password">
-          <span aria-hidden="true">🔐</span>
-          <span>Đổi mật khẩu</span>
+          <span aria-hidden="true">📱</span>
+          <span>App &amp; Bảo mật</span>
         </button>
       </nav>
 
@@ -114,6 +119,7 @@
             <span class="alert-live-dot" aria-hidden="true"></span>
             <span id="toggleOrderAlertLabel">Thông báo đơn: Bật</span>
           </button>
+          <button type="button" class="btn btn-outline btn-sm" id="topbarTestBellBtn" title="Thử chuông &amp; rung thông báo">🔊 Thử chuông</button>
           <button type="button" class="btn btn-promo btn-sm" id="topbarInstallAppBtn" data-pwa-install>📲 Cài App</button>
           <a href="/" class="btn btn-outline btn-sm">Cửa hàng →</a>
         </div>
@@ -269,28 +275,122 @@
           </div>
         </section>
 
-        <!-- Tab 4: Change Password -->
-        <section class="tab-panel" id="tabPassword">
-          <div class="admin-card" style="max-width:500px;">
-            <div class="admin-card-head">
-              <h2 class="admin-card-title">Đổi mật khẩu quản trị viên</h2>
+        <!-- Tab 4: Customer Live Chat & Bot Control -->
+        <section class="tab-panel" id="tabChat">
+          <div class="toolbar-row">
+            <div class="toolbar-filters">
+              <input type="search" class="input" id="adminChatSearch" placeholder="Tìm tên khách, SĐT hoặc nội dung chat...">
             </div>
-            <form id="changePasswordForm" style="display:flex;flex-direction:column;gap:14px;">
-              <div class="field">
-                <label for="currentPasswordInput">Mật khẩu hiện tại *</label>
-                <input type="password" class="input" id="currentPasswordInput" required autocomplete="current-password">
+            <button type="button" class="btn btn-outline btn-sm" id="refreshChatBtn">↻ Tải lại hộp thư</button>
+          </div>
+
+          <div class="admin-chat-shell" id="adminChatShell">
+            <aside class="admin-chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
+              <div class="admin-chat-conv-list" id="adminChatConvList">
+                <div class="admin-chat-empty">Chưa có tin nhắn khách hàng nào.</div>
               </div>
-              <div class="field">
-                <label for="newPasswordInput">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
-                <input type="password" class="input" id="newPasswordInput" required minlength="6" autocomplete="new-password">
+            </aside>
+
+            <div class="admin-chat-main" id="adminChatThreadPane">
+              <div class="admin-chat-thread-head" id="adminChatThreadHead" style="display:none;">
+                <div class="admin-chat-thread-user">
+                  <button type="button" class="btn btn-outline btn-sm admin-chat-back-btn" id="adminChatBackBtn">← DS</button>
+                  <div>
+                    <div class="admin-chat-thread-title" id="adminChatThreadTitle">Khách ghé thăm</div>
+                    <div class="admin-chat-thread-meta" id="adminChatThreadMeta">Chưa có SĐT · Đang xem /</div>
+                  </div>
+                </div>
+                <div class="admin-chat-thread-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="adminChatBotToggleBtn">🤖 Bot: Bật</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="adminChatDeleteBtn" title="Xóa cuộc trò chuyện">🗑️</button>
+                </div>
               </div>
-              <div class="field">
-                <label for="confirmPasswordInput">Xác nhận mật khẩu mới *</label>
-                <input type="password" class="input" id="confirmPasswordInput" required minlength="6" autocomplete="new-password">
+
+              <div class="admin-chat-messages" id="adminChatMessages">
+                <div class="admin-chat-empty-thread">Chọn một cuộc trò chuyện bên trái để xem câu hỏi của khách, câu trả lời của Chatbot và nhắn phản hồi trực tiếp.</div>
               </div>
-              <div id="passwordMsgBox" style="display:none;font-size:13.5px;font-weight:600;"></div>
-              <button type="submit" class="btn btn-promo btn-lg" id="savePasswordBtn">Cập nhật mật khẩu</button>
-            </form>
+
+              <div class="admin-chat-quick-bar" id="adminChatQuickBar" style="display:none;">
+                <button type="button" class="admin-chat-quick-chip" data-admin-quick="Chào bạn, shop đã nhận được câu hỏi và kiểm tra ngay cho bạn ạ!">👋 Chào khách</button>
+                <button type="button" class="admin-chat-quick-chip" data-admin-quick="Mẫu này hiện shop còn sẵn hàng giao COD toàn quốc, bạn đặt để shop gửi sớm nhé!">📦 Báo còn hàng</button>
+                <button type="button" class="admin-chat-quick-chip" data-admin-quick="Bạn cho shop xin SĐT và địa chỉ để lên đơn COD ưu đãi giúp bạn nhé!">🧾 Xin thông tin COD</button>
+                <button type="button" class="admin-chat-quick-chip" data-admin-quick="Bạn cần tư vấn thêm nhắn Zalo shop 0708776481 bất cứ lúc nào ạ!">💬 Mời nhắn Zalo</button>
+              </div>
+
+              <form class="admin-chat-reply-form" id="adminChatReplyForm" style="display:none;">
+                <input type="text" class="input" id="adminChatReplyInput" maxlength="1500" placeholder="Nhập câu trả lời gửi trực tiếp cho khách hàng..." autocomplete="off">
+                <button type="submit" class="btn btn-promo" id="adminChatSendBtn">Gửi</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 5: Mobile App, Bell Push & Security -->
+        <section class="tab-panel" id="tabPassword">
+          <div class="insights-grid">
+            <div class="admin-card" id="adminMobileAppCard">
+              <div class="admin-card-head">
+                <div>
+                  <h2 class="admin-card-title">📱 App Điện Thoại &amp; Chuông Báo Đơn / Tin Nhắn</h2>
+                  <span style="font-size:12.5px;color:var(--text-on-light-muted);">Nhận thông báo đẩy kể cả khi khóa màn hình hoặc tắt trình duyệt</span>
+                </div>
+                <span class="push-status-pill push-status-off" id="pushStatusBadge">Chưa bật đẩy nền</span>
+              </div>
+
+              <div class="push-summary-box">
+                <div><strong>Thiết bị đang nhận thông báo đẩy:</strong> <span id="pushDeviceCount" class="tabular">0</span> thiết bị</div>
+                <div style="font-size:12.5px;color:var(--text-on-light-muted);margin-top:4px;">
+                  Khi có đơn hàng COD mới hoặc khách nhắn tin trên web, hệ thống sẽ tự rung, phát chuông lớn và gửi thông báo đẩy tới điện thoại của bạn.
+                </div>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;">
+                <button type="button" class="btn btn-promo" id="enablePushBtn">🔔 Bật thông báo đẩy nền</button>
+                <button type="button" class="btn btn-outline" id="testBellBtn">🔊 Thử chuông &amp; thông báo</button>
+                <button type="button" class="btn btn-silver" id="cardInstallAppBtn" data-pwa-install>📲 Cài App ra MH chính</button>
+              </div>
+
+              <div class="push-guide-grid">
+                <div class="push-guide-card">
+                  <strong>🤖 Trên Android (Chrome / Edge):</strong>
+                  <ol>
+                    <li>Mở trang Quản trị bằng <strong>Chrome</strong> (nếu mở từ Messenger/Zalo hãy bấm <code>⋯</code> → Mở bằng trình duyệt).</li>
+                    <li>Bấm <strong>“📲 Cài App”</strong> để đưa biểu tượng <strong>NJ Admin</strong> ra màn hình điện thoại.</li>
+                    <li>Bấm <strong>“🔔 Bật thông báo đẩy nền”</strong> và chọn <strong>Cho phép</strong>.</li>
+                  </ol>
+                </div>
+                <div class="push-guide-card">
+                  <strong>🍎 Trên iPhone / iPad (iOS 16.4+):</strong>
+                  <ol>
+                    <li>Mở trang Quản trị bằng trình duyệt <strong>Safari</strong>.</li>
+                    <li>Bấm <strong>Chia sẻ (⬆️)</strong> → chọn <strong>“Thêm vào MH chính”</strong>.</li>
+                    <li>Mở icon <strong>NJ Admin</strong> vừa tạo ngoài màn hình chính rồi bấm <strong>“🔔 Bật thông báo đẩy nền”</strong> → <strong>Cho phép</strong>.</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-head">
+                <h2 class="admin-card-title">🔐 Đổi mật khẩu quản trị viên</h2>
+              </div>
+              <form id="changePasswordForm" style="display:flex;flex-direction:column;gap:14px;">
+                <div class="field">
+                  <label for="currentPasswordInput">Mật khẩu hiện tại *</label>
+                  <input type="password" class="input" id="currentPasswordInput" required autocomplete="current-password">
+                </div>
+                <div class="field">
+                  <label for="newPasswordInput">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+                  <input type="password" class="input" id="newPasswordInput" required minlength="6" autocomplete="new-password">
+                </div>
+                <div class="field">
+                  <label for="confirmPasswordInput">Xác nhận mật khẩu mới *</label>
+                  <input type="password" class="input" id="confirmPasswordInput" required minlength="6" autocomplete="new-password">
+                </div>
+                <div id="passwordMsgBox" style="display:none;font-size:13.5px;font-weight:600;"></div>
+                <button type="submit" class="btn btn-promo btn-lg" id="savePasswordBtn">Cập nhật mật khẩu</button>
+              </form>
+            </div>
           </div>
         </section>
       </main>
@@ -471,15 +571,20 @@
       <span>Đơn hàng</span>
       <span class="admin-pending-badge tabular" id="pendingOrdersBadge">0</span>
     </button>
+    <button type="button" class="admin-bottom-btn" data-tab="chat">
+      <span class="admin-bottom-icon" aria-hidden="true">💬</span>
+      <span>Tin nhắn</span>
+      <span class="admin-pending-badge tabular" id="unreadChatBadge">0</span>
+    </button>
     <button type="button" class="admin-bottom-btn" data-tab="password">
-      <span class="admin-bottom-icon" aria-hidden="true">🔐</span>
-      <span>Mật khẩu</span>
+      <span class="admin-bottom-icon" aria-hidden="true">📱</span>
+      <span>App &amp; CĐ</span>
     </button>
   </nav>
 
   <!-- Top-Right New Order Push Notifications -->
   <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
 
-  <script type="module" src="/js/admin.js?v=7"></script>
+  <script type="module" src="/js/admin.js?v=8"></script>
 </body>
 </html>

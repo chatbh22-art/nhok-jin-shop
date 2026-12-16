@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { createApp } = require('../server');
 const { initDb, normalizeTursoUrl } = require('../src/db');
@@ -685,7 +686,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v7/);
+  assert.match(swRes.data, /nj-shop-static-v8/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -841,7 +842,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=7/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=8/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -1112,4 +1113,364 @@ test('11. Product multi-image gallery, variants (color/version pricing), multi-v
     if (migrated?.db) migrated.db.close();
     fs.rmSync(legacyDir, { recursive: true, force: true });
   }
+});
+
+function toB64UrlTest(buf) {
+  return Buffer.from(buf)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+function fromB64UrlTest(str) {
+  const clean = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = clean.length % 4 === 0 ? '' : '='.repeat(4 - (clean.length % 4));
+  return Buffer.from(clean + pad, 'base64');
+}
+
+function decryptAes128GcmPayload(rawBody, clientEcdh, authSecret) {
+  const hmac = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
+  const hkdfExpand = (prk, info, len) =>
+    hmac(prk, Buffer.concat([info, Buffer.from([0x01])])).subarray(0, len);
+
+  const salt = rawBody.subarray(0, 16);
+  const rs = rawBody.readUInt32BE(16);
+  assert.equal(rs, 4096);
+  const idlen = rawBody[20];
+  assert.equal(idlen, 65);
+  const asPublic = rawBody.subarray(21, 21 + idlen);
+  const ciphertextAndTag = rawBody.subarray(21 + idlen);
+  const ciphertext = ciphertextAndTag.subarray(0, -16);
+  const tag = ciphertextAndTag.subarray(-16);
+
+  const uaPublic = clientEcdh.getPublicKey();
+  const ecdhSecret = clientEcdh.computeSecret(asPublic);
+  const prkKey = hmac(authSecret, ecdhSecret);
+  const ikm = hkdfExpand(
+    prkKey,
+    Buffer.concat([Buffer.from('WebPush: info\0', 'utf8'), uaPublic, asPublic]),
+    32
+  );
+  const prk = hmac(salt, ikm);
+  const cek = hkdfExpand(prk, Buffer.from('Content-Encoding: aes128gcm\0', 'utf8'), 16);
+  const nonce = hkdfExpand(prk, Buffer.from('Content-Encoding: nonce\0', 'utf8'), 12);
+
+  const decipher = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+  decipher.setAuthTag(tag);
+  const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  assert.equal(plain[plain.length - 1], 0x02);
+  return JSON.parse(plain.subarray(0, -1).toString('utf8'));
+}
+
+test('12. Web Push VAPID keys, RFC 8291 aes128gcm encryption/decryption, order push, and 410 cleanup', async () => {
+  const captured = [];
+  let mockStatus = 201;
+  const mockServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      captured.push({
+        method: req.method,
+        url: req.url,
+        headers: req.headers,
+        body: Buffer.concat(chunks)
+      });
+      res.writeHead(mockStatus);
+      res.end();
+    });
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const mockPort = mockServer.address().port;
+
+  try {
+    const unauthVapid = await reqJson('/api/admin/push/vapid-key');
+    assert.equal(unauthVapid.status, 401);
+
+    const vapidRes = await reqJson('/api/admin/push/vapid-key', { cookie: adminCookie });
+    assert.equal(vapidRes.status, 200);
+    assert.equal(typeof vapidRes.data.public_key, 'string');
+    const serverPubBuf = fromB64UrlTest(vapidRes.data.public_key);
+    assert.equal(serverPubBuf.length, 65);
+    assert.equal(serverPubBuf[0], 0x04);
+
+    const clientEcdh = crypto.createECDH('prime256v1');
+    clientEcdh.generateKeys();
+    const authSecret = crypto.randomBytes(16);
+    const endpoint = `http://127.0.0.1:${mockPort}/push/device-1`;
+
+    const subRes = await reqJson('/api/admin/push/subscribe', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        endpoint,
+        keys: {
+          p256dh: toB64UrlTest(clientEcdh.getPublicKey()),
+          auth: toB64UrlTest(authSecret)
+        },
+        device_label: 'Android · App PWA'
+      }
+    });
+    assert.equal(subRes.status, 201);
+    assert.equal(subRes.data.subscribed_count, 1);
+
+    const testPushRes = await reqJson('/api/admin/push/test', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(testPushRes.status, 200);
+    assert.equal(testPushRes.data.sent, 1);
+    assert.equal(captured.length, 1);
+
+    const req1 = captured[0];
+    assert.equal(req1.method, 'POST');
+    assert.equal(req1.headers['content-encoding'], 'aes128gcm');
+    assert.ok(String(req1.headers.authorization || '').startsWith('vapid t='));
+
+    // Verify ES256 JWT VAPID signature against server's public key
+    const authMatch = String(req1.headers.authorization).match(/^vapid t=([^,]+),\s*k=(.+)$/);
+    assert.ok(authMatch);
+    assert.equal(authMatch[2], vapidRes.data.public_key);
+    const [jwtHead, jwtPayload, jwtSig] = authMatch[1].split('.');
+    const serverKeyObj = crypto.createPublicKey({
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: toB64UrlTest(serverPubBuf.subarray(1, 33)),
+        y: toB64UrlTest(serverPubBuf.subarray(33, 65))
+      },
+      format: 'jwk'
+    });
+    const sigValid = crypto.verify(
+      'sha256',
+      Buffer.from(`${jwtHead}.${jwtPayload}`, 'utf8'),
+      { key: serverKeyObj, dsaEncoding: 'ieee-p1363' },
+      fromB64UrlTest(jwtSig)
+    );
+    assert.equal(sigValid, true);
+
+    // Decrypt RFC 8291 aes128gcm payload
+    const dec1 = decryptAes128GcmPayload(req1.body, clientEcdh, authSecret);
+    assert.equal(dec1.kind, 'test');
+    assert.match(dec1.title, /Thử chuông/);
+
+    // Placing a COD order triggers a real Web Push with order details
+    const ordRes = await reqJson('/api/orders', {
+      method: 'POST',
+      body: {
+        customer_name: 'Trần Quốc Khải',
+        customer_phone: '0977665544',
+        shipping_address: '99 Hai Bà Trưng, Quận 3, TP.HCM',
+        items: [{ product_id: earbudsProd.id, quantity: 1 }]
+      }
+    });
+    assert.equal(ordRes.status, 201);
+    await sleep(120);
+    assert.equal(captured.length, 2);
+    const decOrder = decryptAes128GcmPayload(captured[1].body, clientEcdh, authSecret);
+    assert.equal(decOrder.kind, 'order');
+    assert.equal(decOrder.orderCode, ordRes.data.order.order_code);
+
+    // 410 Gone from push service auto-cleans stale subscription
+    mockStatus = 410;
+    const staleRes = await reqJson('/api/admin/push/test', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(staleRes.status, 200);
+    assert.equal(staleRes.data.removed, 1);
+
+    const afterClean = await reqJson('/api/admin/push/vapid-key', { cookie: adminCookie });
+    assert.equal(afterClean.data.subscribed_count, 0);
+
+    // Manual unsubscribe works cleanly too
+    mockStatus = 201;
+    await reqJson('/api/admin/push/subscribe', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        endpoint,
+        keys: {
+          p256dh: toB64UrlTest(clientEcdh.getPublicKey()),
+          auth: toB64UrlTest(authSecret)
+        }
+      }
+    });
+    const unsubRes = await reqJson('/api/admin/push/unsubscribe', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { endpoint }
+    });
+    assert.equal(unsubRes.status, 200);
+    assert.equal(unsubRes.data.subscribed_count, 0);
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});
+
+test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notifications, and Keep-Alive/Widget Markup', async () => {
+  // Storefront, SSR PDP, SW, and Admin portal include new Chat & Push elements
+  const homeHtml = await reqJson('/', { useHuman: false });
+  assert.equal(homeHtml.status, 200);
+  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=8/);
+
+  const pdpHtml = await reqJson(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`, {
+    useHuman: false
+  });
+  assert.equal(pdpHtml.status, 200);
+  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=8/);
+
+  const swJs = await reqJson('/sw.js', { useHuman: false });
+  assert.equal(swJs.status, 200);
+  assert.ok(swJs.data.includes("addEventListener('push'"));
+  assert.ok(swJs.data.includes("addEventListener('notificationclick'"));
+
+  const adminHtml = await reqJson('/nj-portal-quan-tri');
+  assert.equal(adminHtml.status, 200);
+  assert.match(adminHtml.data, /id="tabChat"/);
+  assert.match(adminHtml.data, /id="unreadChatBadge"/);
+  assert.match(adminHtml.data, /id="enablePushBtn"/);
+  assert.match(adminHtml.data, /id="testBellBtn"/);
+  assert.match(adminHtml.data, /id="topbarTestBellBtn"/);
+
+  // Start customer chat session without human bot-guard cookie
+  const sessRes = await reqJson('/api/chat/session', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      customer_name: 'Chị Lan',
+      customer_phone: '0908112233',
+      page_url: `/san-pham/${encodeURIComponent(earbudsProd.slug)}`
+    }
+  });
+  assert.equal(sessRes.status, 200);
+  const convId = sessRes.data.conversation.id;
+  const sessionToken = sessRes.data.conversation.session_token;
+  assert.ok(sessionToken.length >= 20);
+  assert.equal(sessRes.data.messages.length, 1);
+  assert.equal(sessRes.data.messages[0].sender_type, 'bot');
+
+  // Product query hits live DB catalog
+  const prodMsgRes = await reqJson('/api/chat/messages', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      session_token: sessionToken,
+      content: `Cho mình hỏi giá ${earbudsProd.name}`
+    }
+  });
+  assert.equal(prodMsgRes.status, 201);
+  assert.equal(prodMsgRes.data.customer_message.sender_type, 'customer');
+  assert.equal(prodMsgRes.data.bot_message.sender_type, 'bot');
+  assert.ok(prodMsgRes.data.bot_message.content.includes(earbudsProd.name));
+  assert.ok(prodMsgRes.data.bot_message.content.includes(`/san-pham/${earbudsProd.slug}`));
+
+  // Voucher query hits live vouchers table
+  const voucherMsgRes = await reqJson('/api/chat/messages', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      session_token: sessionToken,
+      content: 'Shop có mã giảm giá hay freeship không?'
+    }
+  });
+  assert.equal(voucherMsgRes.status, 201);
+  assert.ok(voucherMsgRes.data.bot_message.content.includes('NHOKJIN10'));
+  assert.ok(voucherMsgRes.data.bot_message.content.includes('FREESHIP'));
+
+  // Create order then verify bot looks up exact live order status
+  const chatOrderRes = await reqJson('/api/orders', {
+    method: 'POST',
+    body: {
+      customer_name: 'Chị Lan',
+      customer_phone: '0908112233',
+      shipping_address: '22 Trần Hưng Đạo, TP.HCM',
+      items: [{ product_id: earbudsProd.id, quantity: 1 }]
+    }
+  });
+  assert.equal(chatOrderRes.status, 201);
+  const chatOrderCode = chatOrderRes.data.order.order_code;
+
+  const orderLookupMsg = await reqJson('/api/chat/messages', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      session_token: sessionToken,
+      content: `Kiểm tra giúp mình đơn ${chatOrderCode}`
+    }
+  });
+  assert.equal(orderLookupMsg.status, 201);
+  assert.ok(orderLookupMsg.data.bot_message.content.includes(chatOrderCode));
+  assert.ok(orderLookupMsg.data.bot_message.content.includes('Chờ xác nhận'));
+
+  // Admin combined notifications poll returns unread_chat_count & new_chat_messages
+  const notifPoll = await reqJson('/api/admin/orders/notifications?since_chat_msg_id=0', {
+    cookie: adminCookie
+  });
+  assert.equal(notifPoll.status, 200);
+  assert.ok(notifPoll.data.unread_chat_count >= 3);
+  assert.ok(notifPoll.data.latest_chat_msg_id > 0);
+  assert.ok(notifPoll.data.new_chat_messages.length >= 3);
+
+  // Admin conversation list & reading thread clears unread_admin
+  const convList = await reqJson('/api/admin/chat/conversations', { cookie: adminCookie });
+  assert.equal(convList.status, 200);
+  assert.ok(convList.data.conversations.some((c) => c.id === convId && c.unread_admin >= 3));
+
+  const threadRes = await reqJson(`/api/admin/chat/conversations/${convId}/messages`, {
+    cookie: adminCookie
+  });
+  assert.equal(threadRes.status, 200);
+  assert.equal(threadRes.data.conversation.unread_admin, 0);
+
+  // Admin replies directly; customer receives reply in poll
+  const replyRes = await reqJson(`/api/admin/chat/conversations/${convId}/reply`, {
+    method: 'POST',
+    cookie: adminCookie,
+    body: { content: 'Chào chị Lan, shop đã chốt đơn và chuẩn bị giao ngay hôm nay ạ!' }
+  });
+  assert.equal(replyRes.status, 201);
+  assert.equal(replyRes.data.message.sender_type, 'admin');
+
+  const custPoll = await reqJson(
+    `/api/chat/messages?session_token=${encodeURIComponent(sessionToken)}&after_id=${orderLookupMsg.data.bot_message.id}`,
+    { useHuman: false }
+  );
+  assert.equal(custPoll.status, 200);
+  assert.equal(custPoll.data.messages.length, 1);
+  assert.equal(custPoll.data.messages[0].sender_type, 'admin');
+  assert.ok(custPoll.data.messages[0].content.includes('Chào chị Lan'));
+
+  // Toggle bot off for this conversation -> customer message no longer triggers bot auto-reply
+  const botOffRes = await reqJson(`/api/admin/chat/conversations/${convId}`, {
+    method: 'PATCH',
+    cookie: adminCookie,
+    body: { bot_enabled: false }
+  });
+  assert.equal(botOffRes.status, 200);
+  assert.equal(botOffRes.data.conversation.bot_enabled, 0);
+
+  const afterBotOffMsg = await reqJson('/api/chat/messages', {
+    useHuman: false,
+    method: 'POST',
+    body: {
+      session_token: sessionToken,
+      content: 'Nhờ chủ shop ghi chú giao buổi chiều nhé'
+    }
+  });
+  assert.equal(afterBotOffMsg.status, 201);
+  assert.equal(afterBotOffMsg.data.bot_message, null);
+  assert.equal(afterBotOffMsg.data.conversation.unread_admin, 1);
+
+  // Delete conversation
+  const delConv = await reqJson(`/api/admin/chat/conversations/${convId}`, {
+    method: 'DELETE',
+    cookie: adminCookie
+  });
+  assert.equal(delConv.status, 200);
+  const afterDel = await reqJson(
+    `/api/chat/messages?session_token=${encodeURIComponent(sessionToken)}`,
+    { useHuman: false }
+  );
+  assert.equal(afterDel.status, 404);
 });

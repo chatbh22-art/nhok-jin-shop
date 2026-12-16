@@ -13,6 +13,7 @@ const {
   buildProductImages,
   resolveProductVariantSelection
 } = require('../utils/helpers');
+const { sendPushToAllAdmins } = require('../webPush');
 
 const FREE_SHIP_THRESHOLD = 500000;
 const STANDARD_SHIPPING_FEE = 30000;
@@ -128,6 +129,7 @@ async function attachOrderItems(db, orders) {
 
 function createPublicRouter(db, options = {}) {
   const router = express.Router();
+  const adminPath = options.adminPath || '/nj-portal-quan-tri';
   const protectAction = options.requireHumanApi
     ? options.requireHumanApi(db)
     : (_req, _res, next) => next();
@@ -484,6 +486,18 @@ function createPublicRouter(db, options = {}) {
           const [withItems] = await attachOrderItems(tx, [orderRow]);
           return withItems;
         });
+
+        const firstItemName = createdOrder.items?.[0]?.product_name || 'Sản phẩm mới';
+        const totalStr = `${Math.max(0, Math.round(Number(createdOrder.total_amount) || 0)).toLocaleString('vi-VN')}₫`;
+        sendPushToAllAdmins(db, {
+          kind: 'order',
+          orderId: createdOrder.id,
+          orderCode: createdOrder.order_code,
+          title: `🔔 Đơn hàng mới ${createdOrder.order_code}`,
+          body: `${createdOrder.customer_name} (${createdOrder.customer_phone}) · ${totalStr} — ${firstItemName}`,
+          url: `${adminPath}?tab=orders&order_id=${createdOrder.id}`,
+          tag: `nj-order-${createdOrder.id}`
+        }).catch(() => {});
 
         return res.status(201).json({
           order: createdOrder,

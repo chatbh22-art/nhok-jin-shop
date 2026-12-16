@@ -1,10 +1,15 @@
 import { escapeHtml, showToast } from './utils.js';
 
-function isStandaloneMode() {
+export function isStandaloneMode() {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     window.navigator.standalone === true
   );
+}
+
+export function isInAppBrowser() {
+  const ua = window.navigator.userAgent || '';
+  return /FBAN|FBAV|FB_IAB|Messenger|Instagram|Zalo|Line\/|TikTok/i.test(ua);
 }
 
 function isIosDevice() {
@@ -25,6 +30,14 @@ function ensureInstallModal(appTitle, appSubtitle, iconUrl) {
   backdrop.setAttribute('aria-hidden', 'true');
 
   const ios = isIosDevice();
+  const inApp = isInAppBrowser();
+  const inAppHtml = inApp
+    ? `
+      <div style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;font-size:12.5px;line-height:1.5;">
+        <strong>⚠️ Bạn đang mở trong ứng dụng (Messenger / Zalo / Facebook):</strong> Hãy bấm biểu tượng <strong>⋯</strong> ở góc trên và chọn <strong>“Mở bằng trình duyệt”</strong> (Chrome hoặc Safari) để cài App ra màn hình chính và bật chuông thông báo đẩy.
+      </div>
+    `
+    : '';
   const stepsHtml = ios
     ? `
       <ol class="pwa-guide-steps">
@@ -55,6 +68,7 @@ function ensureInstallModal(appTitle, appSubtitle, iconUrl) {
             <div style="font-size:13px;color:var(--text-on-light-muted);">${escapeHtml(appSubtitle)}</div>
           </div>
         </div>
+        ${inAppHtml}
         ${stepsHtml}
         <p style="margin:14px 0 0;font-size:12.5px;color:var(--text-on-light-muted);">
           Sau khi thêm, bạn mở app trực tiếp từ màn hình chính toàn màn hình không cần gõ lại địa chỉ web.
@@ -83,8 +97,9 @@ export function initPwa({
   iconUrl = '/images/icons/shop-192.png',
   triggerSelectors = ['[data-pwa-install]']
 } = {}) {
+  let swRegPromise = null;
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    swRegPromise = navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => null);
   }
 
   const getTriggers = () => {
@@ -103,7 +118,7 @@ export function initPwa({
 
   if (isStandaloneMode()) {
     setTriggersVisible(false);
-    return;
+    return { swRegPromise, isStandalone: true, isInApp: isInAppBrowser() };
   }
 
   let deferredPrompt = null;
@@ -144,4 +159,6 @@ export function initPwa({
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
   });
+
+  return { swRegPromise, isStandalone: false, isInApp: isInAppBrowser() };
 }

@@ -270,11 +270,51 @@ const SCHEMA_STATEMENTS = [
     size_bytes INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    device_label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS chat_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_token TEXT NOT NULL UNIQUE,
+    customer_name TEXT NOT NULL DEFAULT 'Khách ghé thăm',
+    customer_phone TEXT NOT NULL DEFAULT '',
+    page_url TEXT NOT NULL DEFAULT '/',
+    bot_enabled INTEGER NOT NULL DEFAULT 1,
+    unread_admin INTEGER NOT NULL DEFAULT 0,
+    unread_customer INTEGER NOT NULL DEFAULT 0,
+    last_message TEXT NOT NULL DEFAULT '',
+    last_sender TEXT NOT NULL DEFAULT 'customer',
+    last_message_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+  `CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
+    sender_type TEXT NOT NULL CHECK (sender_type IN ('customer', 'bot', 'admin')),
+    sender_name TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
   'CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id)',
   'CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(order_code)',
   'CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(customer_phone)',
   'CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at)',
-  'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)'
+  'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)',
+  'CREATE INDEX IF NOT EXISTS idx_push_subs_admin ON push_subscriptions(admin_id)',
+  'CREATE INDEX IF NOT EXISTS idx_chat_conv_last ON chat_conversations(last_message_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_chat_msg_conv ON chat_messages(conversation_id, id)'
 ];
 
 async function ensureColumn(db, tableName, columnName, alterSql) {

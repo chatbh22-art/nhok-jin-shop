@@ -7,6 +7,7 @@ const { initDb } = require('./src/db');
 const { asyncHandler } = require('./src/utils/helpers');
 const { createPublicRouter, formatProductRow } = require('./src/routes/public');
 const { createAdminRouter } = require('./src/routes/admin');
+const { createPublicChatRouter } = require('./src/routes/chat');
 const {
   resolveSiteOrigin,
   renderRobotsTxt,
@@ -202,9 +203,10 @@ async function createApp(customDbPath, options = {}) {
     res.status(404).json({ error: 'Manifest không tồn tại.' });
   });
 
-  // 7. Protected admin & action endpoints, open read-only catalog APIs for SEO
-  app.use('/api/admin', requireHumanApi(db), createAdminRouter(db));
-  app.use('/api', createPublicRouter(db, { requireHumanApi }));
+  // 7. Public chatbot/live-chat, protected admin & action endpoints, open read-only catalog APIs for SEO
+  app.use('/api/chat', createPublicChatRouter(db, { adminPath }));
+  app.use('/api/admin', requireHumanApi(db), createAdminRouter(db, { adminPath }));
+  app.use('/api', createPublicRouter(db, { requireHumanApi, adminPath }));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint không tồn tại.' });

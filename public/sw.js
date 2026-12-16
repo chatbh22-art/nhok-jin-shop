@@ -1,14 +1,15 @@
 'use strict';
 
-const CACHE_NAME = 'nj-shop-static-v7';
+const CACHE_NAME = 'nj-shop-static-v8';
 const PRECACHE_URLS = [
   '/offline.html',
-  '/css/tokens.css?v=7',
-  '/css/store.css?v=7',
-  '/css/admin.css?v=7',
-  '/css/verify.css?v=7',
+  '/css/tokens.css?v=8',
+  '/css/store.css?v=8',
+  '/css/admin.css?v=8',
+  '/css/verify.css?v=8',
   '/js/utils.js',
   '/js/pwa.js',
+  '/js/chatWidget.js?v=8',
   '/images/logo.jpg',
   '/images/favicon.png',
   '/images/icons/shop-192.png',
@@ -86,4 +87,80 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+
+  const kind = payload.kind || 'order';
+  const title = payload.title || '🔔 Nhok Jin Admin';
+  const body = payload.body || 'Bạn có thông báo mới trên hệ thống quản trị.';
+  const tag = payload.tag || `nj-${kind}-${Date.now()}`;
+  const vibrate = kind === 'order' ? [260, 120, 260, 120, 380] : [180, 90, 180];
+  const targetUrl = payload.url || '/nj-portal-quan-tri';
+
+  const showPromise = self.registration.showNotification(title, {
+    body,
+    icon: '/images/icons/admin-192.png',
+    badge: '/images/icons/admin-192.png',
+    tag,
+    renotify: true,
+    requireInteraction: true,
+    vibrate,
+    data: {
+      url: targetUrl,
+      kind,
+      orderId: payload.orderId || null,
+      convId: payload.convId || null
+    }
+  });
+
+  const notifyClientsPromise = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((clients) => {
+      for (const client of clients) {
+        client.postMessage({ type: 'NJ_PUSH_EVENT', payload });
+      }
+    });
+
+  event.waitUntil(Promise.all([showPromise, notifyClientsPromise]));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const targetUrl = data.url || '/nj-portal-quan-tri';
+  let targetPath = '/nj-portal-quan-tri';
+  try {
+    targetPath = new URL(targetUrl, self.location.origin).pathname;
+  } catch {
+    targetPath = '/nj-portal-quan-tri';
+  }
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (clients) => {
+        const matched = clients.find((c) => {
+          try {
+            return new URL(c.url).pathname === targetPath;
+          } catch {
+            return false;
+          }
+        });
+        if (matched) {
+          await matched.focus();
+          matched.postMessage({ type: 'NJ_OPEN_TARGET', data });
+          return;
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      })
+  );
 });

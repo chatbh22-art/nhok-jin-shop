@@ -13,7 +13,8 @@ const TAB_TITLES = {
   stats: 'Thống kê doanh thu',
   products: 'Quản lý sản phẩm',
   orders: 'Quản lý đơn hàng',
-  password: 'Đổi mật khẩu quản trị'
+  chat: 'Tin nhắn khách hàng & Chatbot',
+  password: 'App Điện Thoại & Bảo mật'
 };
 
 const state = {
@@ -30,8 +31,23 @@ const state = {
   formVariantGroups: [],
   orderPollTimer: null,
   lastSeenOrderId: null,
+  lastSeenChatMsgId: null,
   notifiedOrderIds: new Set(),
+  notifiedChatMsgIds: new Set(),
   newOrderIds: new Set(),
+  pendingOrdersCount: 0,
+  unreadChatCount: 0,
+  chatConversations: [],
+  activeChatConvId: null,
+  activeChatConv: null,
+  chatMessages: [],
+  chatLastMsgId: 0,
+  chatThreadPollTimer: null,
+  pushSupported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  pushSubscribed: false,
+  pushEndpoint: '',
+  pushDeviceCount: 0,
+  swRegPromise: null,
   soundEnabled: (() => {
     try {
       return localStorage.getItem('nj_admin_sound') !== '0';
@@ -43,15 +59,54 @@ const state = {
   baseDocTitle: 'Quản trị Admin — Nhok Jin Shop'
 };
 
+function syncAppBadge() {
+  const pending = Number(state.pendingOrdersCount) || 0;
+  const unread = Number(state.unreadChatCount) || 0;
+  const total = pending + unread;
+
+  if (pending > 0 && unread > 0) {
+    document.title = `(${pending} đơn · ${unread} tin) ${state.baseDocTitle}`;
+  } else if (pending > 0) {
+    document.title = `(${pending} đơn chờ) ${state.baseDocTitle}`;
+  } else if (unread > 0) {
+    document.title = `(${unread} tin mới) ${state.baseDocTitle}`;
+  } else {
+    document.title = state.baseDocTitle;
+  }
+
+  try {
+    if (total > 0 && typeof navigator.setAppBadge === 'function') {
+      navigator.setAppBadge(total).catch(() => {});
+    } else if (total === 0 && typeof navigator.clearAppBadge === 'function') {
+      navigator.clearAppBadge().catch(() => {});
+    }
+  } catch {
+    // ignore app badge API errors
+  }
+}
+
 function updatePendingOrdersBadge(pendingCount) {
   const count = Number(pendingCount) || 0;
+  state.pendingOrdersCount = count;
   ['pendingOrdersBadge', 'sidebarPendingOrdersBadge'].forEach((id) => {
     const badge = document.getElementById(id);
     if (!badge) return;
     badge.textContent = String(count);
     badge.classList.toggle('is-visible', count > 0);
   });
-  document.title = count > 0 ? `(${count} đơn chờ) ${state.baseDocTitle}` : state.baseDocTitle;
+  syncAppBadge();
+}
+
+function updateUnreadChatBadge(unreadCount) {
+  const count = Number(unreadCount) || 0;
+  state.unreadChatCount = count;
+  ['unreadChatBadge', 'sidebarUnreadChatBadge'].forEach((id) => {
+    const badge = document.getElementById(id);
+    if (!badge) return;
+    badge.textContent = String(count);
+    badge.classList.toggle('is-visible', count > 0);
+  });
+  syncAppBadge();
 }
 
 function updateStatusPillCounts(statusCounts) {
@@ -79,6 +134,7 @@ function renderStorageStatus(storageMode) {
 
 function showLoginView() {
   stopOrderPolling();
+  stopChatThreadPolling();
   document.getElementById('adminLoginView').style.display = 'flex';
   document.getElementById('adminAppView').style.display = 'none';
 }
@@ -106,16 +162,23 @@ function switchTab(tabName, options = {}) {
     stats: 'tabStats',
     products: 'tabProducts',
     orders: 'tabOrders',
+    chat: 'tabChat',
     password: 'tabPassword'
   };
   document.getElementById(panelMap[tabName])?.classList.add('is-active');
 
   closeMobileSidebar();
 
+  if (tabName !== 'chat') {
+    stopChatThreadPolling();
+  }
+
   if (!options.skipLoad) {
     if (tabName === 'stats') loadStats();
     if (tabName === 'products') loadProducts();
     if (tabName === 'orders') loadOrders();
+    if (tabName === 'chat') loadChatConversations();
+    if (tabName === 'password') syncWebPushStatus();
   }
 }
 
@@ -1049,9 +1112,49 @@ function unlockAudioContext() {
   }
 }
 
-function playNewOrderChime() {
-  if (!state.soundEnabled) return;
+function playNewOrderChime({ force = false } = {}) {
+  if (!force && !state.soundEnabled) return;
   try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate([260, 100, 260, 100, 360]);
+    }
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) return;
+    if (!audioCtx) {
+      audioCtx = new AudioContextCtor();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    const now = audioCtx.currentTime;
+    const playTone = (freq, startOffset, duration, peak = 0.24) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(peak, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration + 0.02);
+    };
+    playTone(880, 0, 0.14, 0.24);
+    playTone(1174.66, 0.13, 0.16, 0.24);
+    playTone(1318.51, 0.28, 0.18, 0.24);
+    playTone(1567.98, 0.44, 0.28, 0.26);
+  } catch {
+    // Ignore audio playback errors
+  }
+}
+
+function playNewChatChime({ force = false } = {}) {
+  if (!force && !state.soundEnabled) return;
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate([120, 60, 120]);
+    }
     const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextCtor) return;
     if (!audioCtx) {
@@ -1067,17 +1170,214 @@ function playNewOrderChime() {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + startOffset);
       gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.16, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + startOffset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now + startOffset);
       osc.stop(now + startOffset + duration + 0.02);
     };
-    playTone(880, 0, 0.14);
-    playTone(1174.66, 0.15, 0.24);
+    playTone(659.25, 0, 0.12);
+    playTone(987.77, 0.12, 0.22);
   } catch {
-    // Ignore audio playback errors
+    // Ignore audio errors
+  }
+}
+
+/* ==================== WEB PUSH (BACKGROUND MOBILE BELL) ==================== */
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const out = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    out[i] = rawData.charCodeAt(i);
+  }
+  return out;
+}
+
+function detectDeviceLabel() {
+  const ua = navigator.userAgent || '';
+  const standalone =
+    window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  let os = 'Máy tính';
+  if (/iPhone|iPad|iPod/i.test(ua)) os = 'iPhone / iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  return `${os}${standalone ? ' · App PWA' : ' · Trình duyệt'}`;
+}
+
+async function getActiveSwRegistration() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    if (state.swRegPromise) {
+      const reg = await Promise.race([
+        state.swRegPromise,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1500))
+      ]);
+      if (reg) return reg;
+    }
+    const existing = await navigator.serviceWorker.getRegistration('/sw.js');
+    if (existing) return existing;
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500))
+    ]);
+  } catch {
+    return null;
+  }
+}
+
+function updatePushUi() {
+  const badge = document.getElementById('pushStatusBadge');
+  const countEl = document.getElementById('pushDeviceCount');
+  const enableBtn = document.getElementById('enablePushBtn');
+
+  if (countEl) countEl.textContent = String(state.pushDeviceCount || 0);
+
+  if (badge) {
+    if (!state.pushSupported) {
+      badge.textContent = 'Trình duyệt chưa hỗ trợ đẩy nền';
+      badge.className = 'push-status-pill push-status-off';
+    } else if (Notification.permission === 'denied') {
+      badge.textContent = 'Đã chặn quyền thông báo';
+      badge.className = 'push-status-pill push-status-off';
+    } else if (state.pushSubscribed) {
+      badge.textContent = 'Đang bật đẩy nền';
+      badge.className = 'push-status-pill push-status-on';
+    } else {
+      badge.textContent = 'Chưa bật đẩy nền';
+      badge.className = 'push-status-pill push-status-off';
+    }
+  }
+
+  if (enableBtn) {
+    if (!state.pushSupported) {
+      enableBtn.textContent = '⚠️ Cần cài App Safari/Chrome để bật đẩy';
+    } else if (state.pushSubscribed) {
+      enableBtn.textContent = '🔕 Tắt thông báo đẩy nền trên máy này';
+    } else {
+      enableBtn.textContent = '🔔 Bật thông báo đẩy nền';
+    }
+  }
+  updateOrderAlertToggleUi();
+}
+
+async function syncWebPushStatus() {
+  if (!state.admin) return;
+  try {
+    const info = await apiFetch('/api/admin/push/vapid-key');
+    state.pushDeviceCount = Number(info.subscribed_count || 0);
+  } catch {
+    // ignore
+  }
+  if (state.pushSupported) {
+    try {
+      const reg = await getActiveSwRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      state.pushSubscribed = Boolean(sub);
+      state.pushEndpoint = sub ? sub.endpoint : '';
+    } catch {
+      state.pushSubscribed = false;
+      state.pushEndpoint = '';
+    }
+  }
+  updatePushUi();
+}
+
+async function toggleAdminWebPush() {
+  unlockAudioContext();
+  if (!state.pushSupported) {
+    showToast(
+      'Trên iPhone/iPad hãy bấm Chia sẻ → Thêm vào MH chính rồi mở từ icon ngoài màn hình chính để bật đẩy nền.',
+      'info'
+    );
+    return;
+  }
+
+  const reg = await getActiveSwRegistration();
+  if (!reg || !reg.pushManager) {
+    showToast('Service Worker chưa sẵn sàng — vui lòng tải lại trang rồi thử lại.', 'error');
+    return;
+  }
+
+  if (state.pushSubscribed) {
+    try {
+      const existing = await reg.pushManager.getSubscription();
+      const endpoint = existing?.endpoint || state.pushEndpoint;
+      if (existing) await existing.unsubscribe();
+      const res = await apiFetch('/api/admin/push/unsubscribe', {
+        method: 'POST',
+        body: { endpoint }
+      });
+      state.pushSubscribed = false;
+      state.pushEndpoint = '';
+      state.pushDeviceCount = Number(res.subscribed_count || 0);
+      updatePushUi();
+      showToast('Đã tắt thông báo đẩy nền trên thiết bị này.', 'info');
+    } catch (err) {
+      showToast(err.message || 'Không thể tắt thông báo đẩy.', 'error');
+    }
+    return;
+  }
+
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      updatePushUi();
+      showToast('Bạn cần chọn "Cho phép" quyền thông báo để nhận chuông khi tắt màn hình.', 'error');
+      return;
+    }
+    const vapid = await apiFetch('/api/admin/push/vapid-key');
+    const applicationServerKey = urlBase64ToUint8Array(vapid.public_key);
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey
+      });
+    }
+    const subJson = sub.toJSON();
+    const res = await apiFetch('/api/admin/push/subscribe', {
+      method: 'POST',
+      body: {
+        endpoint: subJson.endpoint,
+        keys: subJson.keys,
+        device_label: detectDeviceLabel()
+      }
+    });
+    state.pushSubscribed = true;
+    state.pushEndpoint = subJson.endpoint;
+    state.pushDeviceCount = Number(res.subscribed_count || 1);
+    updatePushUi();
+    playNewOrderChime({ force: true });
+    showToast('Đã bật chuông & thông báo đẩy nền trên thiết bị này!', 'success');
+  } catch (err) {
+    updatePushUi();
+    showToast(err.message || 'Không thể đăng ký thông báo đẩy trên thiết bị này.', 'error');
+  }
+}
+
+async function handleTestBell() {
+  unlockAudioContext();
+  playNewOrderChime({ force: true });
+  await showAdminSystemNotification(
+    '🔔 Thử chuông Nhok Jin Admin',
+    'Chuông, rung và thông báo đang hoạt động tốt trên thiết bị của bạn!',
+    { tag: `nj-bell-local-${Date.now()}`, url: window.location.pathname }
+  );
+
+  try {
+    const res = await apiFetch('/api/admin/push/test', { method: 'POST' });
+    if (res.sent > 0) {
+      showToast(`Đã reo chuông & gửi thông báo đẩy tới ${res.sent} thiết bị!`, 'success');
+    } else if (state.pushSupported && Notification.permission === 'granted' && !state.pushSubscribed) {
+      showToast('Đã thử chuông trên trang — bấm "Bật thông báo đẩy nền" để nhận cả khi đóng app.', 'info');
+    } else {
+      showToast('Đã thử chuông & rung trực tiếp trên trang quản trị!', 'success');
+    }
+  } catch (err) {
+    showToast(err.message || 'Đã thử chuông nội bộ.', 'info');
   }
 }
 
@@ -1088,6 +1388,8 @@ function updateOrderAlertToggleUi() {
   btn.classList.toggle('is-on', state.soundEnabled);
   if (!state.soundEnabled) {
     label.textContent = 'Thông báo đơn: Tắt';
+  } else if (state.pushSubscribed) {
+    label.textContent = 'Chuông + Đẩy nền: Bật';
   } else if ('Notification' in window && Notification.permission === 'default') {
     label.textContent = 'Bật thông báo đẩy';
   } else {
@@ -1099,18 +1401,7 @@ async function handleOrderAlertToggle() {
   unlockAudioContext();
   const hasNotifApi = 'Notification' in window;
   if (state.soundEnabled && hasNotifApi && Notification.permission === 'default') {
-    try {
-      const perm = await Notification.requestPermission();
-      updateOrderAlertToggleUi();
-      playNewOrderChime();
-      if (perm === 'granted') {
-        showToast('Đã bật thông báo đẩy trình duyệt & chuông báo đơn mới!', 'success');
-      } else {
-        showToast('Trình duyệt chưa cấp quyền thông báo hệ thống — vẫn báo thẻ góc phải & chuông.', 'info');
-      }
-    } catch {
-      updateOrderAlertToggleUi();
-    }
+    await toggleAdminWebPush();
     return;
   }
 
@@ -1122,14 +1413,14 @@ async function handleOrderAlertToggle() {
   }
   updateOrderAlertToggleUi();
   if (state.soundEnabled) {
-    if (hasNotifApi && Notification.permission === 'default') {
-      await Notification.requestPermission().catch(() => {});
-      updateOrderAlertToggleUi();
+    if (hasNotifApi && Notification.permission === 'granted' && !state.pushSubscribed) {
+      await toggleAdminWebPush();
+    } else {
+      playNewOrderChime({ force: true });
+      showToast('Đã bật chuông & thông báo đẩy đơn hàng / tin nhắn mới.', 'success');
     }
-    playNewOrderChime();
-    showToast('Đã bật chuông & thông báo đẩy đơn hàng mới.', 'success');
   } else {
-    showToast('Đã tắt chuông báo đơn mới (thẻ góc phải vẫn hiển thị).', 'info');
+    showToast('Đã tắt chuông báo (thẻ góc phải vẫn hiển thị).', 'info');
   }
 }
 
@@ -1156,10 +1447,10 @@ function syncOrderNotifyClearBar() {
   }
 }
 
-function dismissOrderNotification(orderId) {
+function dismissNotifyCardByAttr(attr, id) {
   const stack = document.getElementById('orderNotifyStack');
   if (!stack) return;
-  const card = stack.querySelector(`.order-notify-card[data-notify-order-id="${orderId}"]`);
+  const card = stack.querySelector(`.order-notify-card[${attr}="${id}"]`);
   if (!card) return;
   card.classList.add('is-leaving');
   setTimeout(() => {
@@ -1168,30 +1459,78 @@ function dismissOrderNotification(orderId) {
   }, 180);
 }
 
+function dismissOrderNotification(orderId) {
+  dismissNotifyCardByAttr('data-notify-order-id', orderId);
+}
+
+function dismissChatNotification(msgId) {
+  dismissNotifyCardByAttr('data-notify-chat-id', msgId);
+}
+
 function clearAllOrderNotifications() {
   const stack = document.getElementById('orderNotifyStack');
   if (stack) stack.innerHTML = '';
 }
 
-function showBrowserOrderNotification(order) {
-  if (!state.soundEnabled || !('Notification' in window) || Notification.permission !== 'granted') {
-    return;
-  }
+async function showAdminSystemNotification(title, body, data = {}) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const options = {
+    body,
+    icon: '/images/icons/admin-192.png',
+    badge: '/images/icons/admin-192.png',
+    tag: data.tag || `nj-admin-${Date.now()}`,
+    renotify: true,
+    vibrate: [220, 90, 220],
+    data
+  };
+
   try {
-    const firstItem = order.items?.[0]?.product_name || 'Sản phẩm';
-    const notif = new Notification(`Đơn hàng mới ${order.order_code}`, {
-      body: `${order.customer_name} (${order.customer_phone}) · ${formatVND(order.total_amount)}\n${firstItem}`,
-      icon: '/images/icons/admin-192.png',
-      tag: `nj-order-${order.id}`
-    });
+    const reg = await getActiveSwRegistration();
+    if (reg && typeof reg.showNotification === 'function') {
+      await reg.showNotification(title, options);
+      return;
+    }
+  } catch {
+    // fallback to window Notification on desktop if SW unsupported
+  }
+
+  try {
+    const notif = new Notification(title, options);
     notif.onclick = () => {
       window.focus();
       notif.close();
-      openOrderById(order.id);
+      if (data.orderId) openOrderById(data.orderId);
+      else if (data.convId) openChatTabAndThread(data.convId);
     };
   } catch {
-    // Ignore browser notification errors
+    // Mobile Chrome without SW disallows Notification() constructor cleanly
   }
+}
+
+function showBrowserOrderNotification(order) {
+  if (!state.soundEnabled) return;
+  const firstItem = order.items?.[0]?.product_name || 'Sản phẩm';
+  showAdminSystemNotification(
+    `🔔 Đơn hàng mới ${order.order_code}`,
+    `${order.customer_name} (${order.customer_phone}) · ${formatVND(order.total_amount)}\n${firstItem}`,
+    {
+      tag: `nj-order-${order.id}`,
+      kind: 'order',
+      orderId: order.id,
+      url: `${window.location.pathname}?tab=orders&order_id=${order.id}`
+    }
+  );
+}
+
+function showBrowserChatNotification(msg) {
+  if (!state.soundEnabled) return;
+  const who = msg.customer_phone ? `${msg.customer_name} (${msg.customer_phone})` : msg.customer_name;
+  showAdminSystemNotification(`💬 Tin nhắn từ ${who}`, String(msg.content || '').slice(0, 140), {
+    tag: `nj-chat-${msg.conversation_id}`,
+    kind: 'chat',
+    convId: msg.conversation_id,
+    url: `${window.location.pathname}?tab=chat&conv_id=${msg.conversation_id}`
+  });
 }
 
 function pushOrderNotificationCard(order) {
@@ -1229,6 +1568,45 @@ function pushOrderNotificationCard(order) {
     <div class="order-notify-actions">
       <button type="button" class="order-notify-view-btn" data-notify-view="${order.id}">Xem đơn ngay</button>
       <button type="button" class="order-notify-dismiss-btn" data-notify-close="${order.id}">Đóng</button>
+    </div>
+  `;
+
+  stack.prepend(card);
+
+  const cards = stack.querySelectorAll('.order-notify-card');
+  if (cards.length > 5) {
+    for (let i = 5; i < cards.length; i += 1) {
+      cards[i].remove();
+    }
+  }
+  syncOrderNotifyClearBar();
+}
+
+function pushChatNotificationCard(msg) {
+  const stack = document.getElementById('orderNotifyStack');
+  if (!stack) return;
+  if (stack.querySelector(`.order-notify-card[data-notify-chat-id="${msg.id}"]`)) return;
+
+  const who = msg.customer_phone
+    ? `${msg.customer_name} (${msg.customer_phone})`
+    : msg.customer_name || 'Khách ghé thăm';
+
+  const card = document.createElement('article');
+  card.className = 'order-notify-card chat-notify-card';
+  card.setAttribute('data-notify-chat-id', String(msg.id));
+  card.innerHTML = `
+    <div class="order-notify-head">
+      <span class="order-notify-title">💬 Tin nhắn khách hàng</span>
+      <span class="order-notify-time">${escapeHtml(formatDateTime(msg.created_at))}</span>
+      <button type="button" class="order-notify-close" data-notify-chat-close="${msg.id}" aria-label="Đóng thông báo">✕</button>
+    </div>
+    <div class="order-notify-meta">
+      <div style="font-weight:700;color:#ffffff;">${escapeHtml(who)}</div>
+      <div>${escapeHtml(String(msg.content || '').slice(0, 120))}</div>
+    </div>
+    <div class="order-notify-actions">
+      <button type="button" class="order-notify-view-btn" data-notify-chat-open="${msg.conversation_id}" data-notify-chat-msg="${msg.id}">Trả lời ngay</button>
+      <button type="button" class="order-notify-dismiss-btn" data-notify-chat-close="${msg.id}">Đóng</button>
     </div>
   `;
 
@@ -1281,47 +1659,353 @@ async function openOrderById(orderId) {
   }
 }
 
+/* ==================== TAB 4: CUSTOMER LIVE CHAT & BOT CONTROL ==================== */
+
+function renderChatConversationsList() {
+  const listEl = document.getElementById('adminChatConvList');
+  if (!listEl) return;
+  if (!state.chatConversations.length) {
+    listEl.innerHTML =
+      '<div class="admin-chat-empty">Chưa có tin nhắn khách hàng nào. Khi khách nhắn qua khung chat web, cuộc trò chuyện sẽ hiện ở đây kèm chuông báo.</div>';
+    return;
+  }
+
+  listEl.innerHTML = state.chatConversations
+    .map((conv) => {
+      const isActive = Number(conv.id) === Number(state.activeChatConvId);
+      const unread = Number(conv.unread_admin || 0);
+      const title = conv.customer_phone
+        ? `${conv.customer_name} · ${conv.customer_phone}`
+        : conv.customer_name || 'Khách ghé thăm';
+      const prefix =
+        conv.last_sender === 'admin'
+          ? 'Bạn: '
+          : conv.last_sender === 'bot'
+            ? 'Bot: '
+            : '';
+      return `
+        <button type="button" class="admin-chat-conv-item ${isActive ? 'is-active' : ''} ${unread > 0 ? 'has-unread' : ''}" data-chat-conv-id="${conv.id}">
+          <div class="admin-chat-conv-top">
+            <span class="admin-chat-conv-name">${escapeHtml(title)}</span>
+            <span class="admin-chat-conv-time">${escapeHtml(formatDateTime(conv.last_message_at))}</span>
+          </div>
+          <div class="admin-chat-conv-bottom">
+            <span class="admin-chat-conv-preview">${escapeHtml(prefix + (conv.last_message || ''))}</span>
+            ${unread > 0 ? `<span class="admin-chat-conv-badge tabular">${unread}</span>` : ''}
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+function renderActiveChatHeader() {
+  const conv = state.activeChatConv;
+  const head = document.getElementById('adminChatThreadHead');
+  const titleEl = document.getElementById('adminChatThreadTitle');
+  const metaEl = document.getElementById('adminChatThreadMeta');
+  const botBtn = document.getElementById('adminChatBotToggleBtn');
+  const quickBar = document.getElementById('adminChatQuickBar');
+  const replyForm = document.getElementById('adminChatReplyForm');
+
+  if (!conv) {
+    if (head) head.style.display = 'none';
+    if (quickBar) quickBar.style.display = 'none';
+    if (replyForm) replyForm.style.display = 'none';
+    return;
+  }
+
+  if (head) head.style.display = 'flex';
+  if (quickBar) quickBar.style.display = 'flex';
+  if (replyForm) replyForm.style.display = 'flex';
+
+  if (titleEl) titleEl.textContent = conv.customer_name || 'Khách ghé thăm';
+  if (metaEl) {
+    const phonePart = conv.customer_phone ? `SĐT: ${conv.customer_phone}` : 'Chưa để lại SĐT';
+    metaEl.textContent = `${phonePart} · Trang: ${conv.page_url || '/'}`;
+  }
+  if (botBtn) {
+    const enabled = Number(conv.bot_enabled) === 1;
+    botBtn.textContent = enabled ? '🤖 Bot: Đang bật' : '🤖 Bot: Đang tắt';
+    botBtn.classList.toggle('btn-promo', enabled);
+    botBtn.classList.toggle('btn-outline', !enabled);
+  }
+}
+
+function renderChatMessagesList() {
+  const box = document.getElementById('adminChatMessages');
+  if (!box) return;
+  if (!state.activeChatConv) {
+    box.innerHTML =
+      '<div class="admin-chat-empty-thread">Chọn một cuộc trò chuyện bên trái để xem câu hỏi của khách, câu trả lời của Chatbot và nhắn phản hồi trực tiếp.</div>';
+    return;
+  }
+  if (!state.chatMessages.length) {
+    box.innerHTML = '<div class="admin-chat-empty-thread">Chưa có tin nhắn nào.</div>';
+    return;
+  }
+
+  box.innerHTML = state.chatMessages
+    .map((m) => {
+      const type = m.sender_type || 'customer';
+      const senderLabel =
+        type === 'customer'
+          ? m.sender_name || state.activeChatConv.customer_name || 'Khách hàng'
+          : type === 'bot'
+            ? '🤖 Trợ lý AI Nhok Jin'
+            : `👨‍💼 ${m.sender_name || 'Chủ shop'}`;
+      return `
+        <div class="admin-chat-msg admin-chat-msg-${type}">
+          <div class="admin-chat-msg-sender">${escapeHtml(senderLabel)}</div>
+          <div class="admin-chat-bubble">${escapeHtml(m.content).replace(/\n/g, '<br>')}</div>
+          <div class="admin-chat-msg-time">${escapeHtml(formatDateTime(m.created_at))}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  box.scrollTop = box.scrollHeight;
+}
+
+function stopChatThreadPolling() {
+  if (state.chatThreadPollTimer) {
+    clearInterval(state.chatThreadPollTimer);
+    state.chatThreadPollTimer = null;
+  }
+}
+
+async function pollActiveChatThread() {
+  if (!state.admin || !state.activeChatConvId || state.activeTab !== 'chat') return;
+  try {
+    const res = await apiFetch(
+      `/api/admin/chat/conversations/${state.activeChatConvId}/messages?after_id=${state.chatLastMsgId}`
+    );
+    if (res.conversation) {
+      state.activeChatConv = res.conversation;
+      renderActiveChatHeader();
+    }
+    const incoming = Array.isArray(res.messages) ? res.messages : [];
+    if (incoming.length) {
+      incoming.forEach((m) => {
+        if (!state.chatMessages.some((x) => x.id === m.id)) {
+          state.chatMessages.push(m);
+          state.chatLastMsgId = Math.max(state.chatLastMsgId, Number(m.id) || 0);
+        }
+      });
+      renderChatMessagesList();
+      loadChatConversations({ preserveScroll: true });
+    }
+  } catch {
+    // ignore transient poll errors
+  }
+}
+
+async function openChatConversation(convId) {
+  const id = Number(convId);
+  if (!id) return;
+  state.activeChatConvId = id;
+  state.chatMessages = [];
+  state.chatLastMsgId = 0;
+
+  document.getElementById('adminChatShell')?.classList.add('is-thread-open');
+  renderChatConversationsList();
+
+  try {
+    const res = await apiFetch(`/api/admin/chat/conversations/${id}/messages`);
+    state.activeChatConv = res.conversation;
+    state.chatMessages = Array.isArray(res.messages) ? res.messages : [];
+    state.chatLastMsgId = state.chatMessages.reduce(
+      (maxId, m) => Math.max(maxId, Number(m.id) || 0),
+      0
+    );
+    renderActiveChatHeader();
+    renderChatMessagesList();
+
+    const targetItem = state.chatConversations.find((c) => Number(c.id) === id);
+    if (targetItem) targetItem.unread_admin = 0;
+    renderChatConversationsList();
+    pollOrderNotifications({ isInitial: false });
+
+    stopChatThreadPolling();
+    state.chatThreadPollTimer = setInterval(pollActiveChatThread, 3000);
+    setTimeout(() => {
+      document.getElementById('adminChatReplyInput')?.focus();
+    }, 80);
+  } catch (err) {
+    if (err.status === 401) showLoginView();
+    else showToast(err.message, 'error');
+  }
+}
+
+async function openChatTabAndThread(convId) {
+  switchTab('chat', { skipLoad: true });
+  await loadChatConversations();
+  if (convId) {
+    await openChatConversation(convId);
+  }
+}
+
+async function loadChatConversations() {
+  const search = document.getElementById('adminChatSearch')?.value.trim() || '';
+  const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+  try {
+    const res = await apiFetch(`/api/admin/chat/conversations${qs}`);
+    state.chatConversations = Array.isArray(res.conversations) ? res.conversations : [];
+    updateUnreadChatBadge(res.total_unread || 0);
+    renderChatConversationsList();
+
+    if (
+      !state.activeChatConvId &&
+      state.chatConversations.length > 0 &&
+      window.innerWidth > 860
+    ) {
+      await openChatConversation(state.chatConversations[0].id);
+    }
+  } catch (err) {
+    if (err.status === 401) showLoginView();
+  }
+}
+
+async function sendAdminChatReply(rawText) {
+  const convId = state.activeChatConvId;
+  const content = String(rawText || '').trim();
+  if (!convId || !content) return;
+
+  const btn = document.getElementById('adminChatSendBtn');
+  const input = document.getElementById('adminChatReplyInput');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch(`/api/admin/chat/conversations/${convId}/reply`, {
+      method: 'POST',
+      body: { content }
+    });
+    if (input) input.value = '';
+    if (res.message && !state.chatMessages.some((m) => m.id === res.message.id)) {
+      state.chatMessages.push(res.message);
+      state.chatLastMsgId = Math.max(state.chatLastMsgId, Number(res.message.id) || 0);
+    }
+    if (res.conversation) {
+      state.activeChatConv = res.conversation;
+    }
+    renderActiveChatHeader();
+    renderChatMessagesList();
+    loadChatConversations();
+  } catch (err) {
+    showToast(err.message || 'Không gửi được tin nhắn trả lời.', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+    input?.focus();
+  }
+}
+
+async function toggleActiveChatBot() {
+  if (!state.activeChatConv) return;
+  const convId = state.activeChatConv.id;
+  const nextEnabled = Number(state.activeChatConv.bot_enabled) !== 1;
+  try {
+    const res = await apiFetch(`/api/admin/chat/conversations/${convId}`, {
+      method: 'PATCH',
+      body: { bot_enabled: nextEnabled }
+    });
+    state.activeChatConv = res.conversation;
+    renderActiveChatHeader();
+    showToast(
+      nextEnabled
+        ? 'Đã bật Chatbot tự trả lời cho khách này.'
+        : 'Đã tắt Chatbot tự động cho khách này (chỉ chủ shop trả lời).',
+      'success'
+    );
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function requestDeleteActiveChat() {
+  if (!state.activeChatConv) return;
+  const convId = state.activeChatConv.id;
+  const label = state.activeChatConv.customer_name || `#${convId}`;
+  openConfirmModal(`Xóa toàn bộ lịch sử chat với "${label}"?`, async () => {
+    await apiFetch(`/api/admin/chat/conversations/${convId}`, { method: 'DELETE' });
+    state.activeChatConvId = null;
+    state.activeChatConv = null;
+    state.chatMessages = [];
+    stopChatThreadPolling();
+    document.getElementById('adminChatShell')?.classList.remove('is-thread-open');
+    renderActiveChatHeader();
+    renderChatMessagesList();
+    showToast('Đã xóa cuộc trò chuyện.', 'success');
+    await loadChatConversations();
+  });
+}
+
 async function pollOrderNotifications({ isInitial = false } = {}) {
   if (!state.admin || state.pollInFlight) return;
   state.pollInFlight = true;
   try {
-    const url =
-      isInitial || state.lastSeenOrderId === null
-        ? '/api/admin/orders/notifications'
-        : `/api/admin/orders/notifications?since_id=${state.lastSeenOrderId}`;
+    let url = '/api/admin/orders/notifications';
+    if (!isInitial && state.lastSeenOrderId !== null) {
+      const qs = new URLSearchParams({
+        since_id: String(state.lastSeenOrderId),
+        since_chat_msg_id: String(state.lastSeenChatMsgId ?? 0)
+      });
+      url = `/api/admin/orders/notifications?${qs.toString()}`;
+    }
+
     const res = await apiFetch(url);
     const serverLatest = Number(res.latest_id || 0);
+    const serverLatestChat = Number(res.latest_chat_msg_id || 0);
 
     if (res.status_counts) {
       updateStatusPillCounts(res.status_counts);
     }
     updatePendingOrdersBadge(res.pending_count ?? res.status_counts?.pending ?? 0);
+    updateUnreadChatBadge(res.unread_chat_count ?? 0);
 
     if (isInitial || state.lastSeenOrderId === null) {
       state.lastSeenOrderId = serverLatest;
+      state.lastSeenChatMsgId = serverLatestChat;
       return;
     }
 
     state.lastSeenOrderId = Math.max(state.lastSeenOrderId, serverLatest);
-    const incoming = Array.isArray(res.new_orders) ? res.new_orders : [];
-    const unseen = incoming.filter((o) => !state.notifiedOrderIds.has(o.id));
-    if (!unseen.length) return;
+    state.lastSeenChatMsgId = Math.max(state.lastSeenChatMsgId ?? 0, serverLatestChat);
 
-    unseen.forEach((o) => {
-      state.notifiedOrderIds.add(o.id);
-      state.newOrderIds.add(o.id);
-    });
+    const incomingOrders = Array.isArray(res.new_orders) ? res.new_orders : [];
+    const unseenOrders = incomingOrders.filter((o) => !state.notifiedOrderIds.has(o.id));
+    if (unseenOrders.length) {
+      unseenOrders.forEach((o) => {
+        state.notifiedOrderIds.add(o.id);
+        state.newOrderIds.add(o.id);
+      });
 
-    playNewOrderChime();
-    [...unseen].reverse().forEach((o) => {
-      pushOrderNotificationCard(o);
-      showBrowserOrderNotification(o);
-    });
+      playNewOrderChime();
+      [...unseenOrders].reverse().forEach((o) => {
+        pushOrderNotificationCard(o);
+        showBrowserOrderNotification(o);
+      });
 
-    if (state.activeTab === 'orders') {
-      await loadOrders();
-    } else if (state.activeTab === 'stats') {
-      await loadStats();
+      if (state.activeTab === 'orders') {
+        await loadOrders();
+      } else if (state.activeTab === 'stats') {
+        await loadStats();
+      }
+    }
+
+    const incomingChats = Array.isArray(res.new_chat_messages) ? res.new_chat_messages : [];
+    const unseenChats = incomingChats.filter((m) => !state.notifiedChatMsgIds.has(m.id));
+    if (unseenChats.length) {
+      unseenChats.forEach((m) => state.notifiedChatMsgIds.add(m.id));
+      if (!unseenOrders.length) {
+        playNewChatChime();
+      }
+      [...unseenChats].reverse().forEach((m) => {
+        pushChatNotificationCard(m);
+        showBrowserChatNotification(m);
+      });
+      if (state.activeTab === 'chat') {
+        await loadChatConversations();
+        await pollActiveChatThread();
+      }
     }
   } catch (err) {
     if (err.status === 401) {
@@ -1344,7 +2028,7 @@ function startOrderPolling() {
   pollOrderNotifications({ isInitial: state.lastSeenOrderId === null });
   state.orderPollTimer = setInterval(() => {
     pollOrderNotifications({ isInitial: false });
-  }, 10000);
+  }, 6000);
 }
 
 /* ==================== BOOTSTRAP & EVENTS ==================== */
@@ -1366,13 +2050,30 @@ async function loadCategories() {
     .join('');
 }
 
+function handleDeepLinkTarget(params) {
+  const tab = params.get('tab');
+  const orderId = params.get('order_id');
+  const convId = params.get('conv_id');
+  if (orderId) {
+    openOrderById(Number(orderId));
+  } else if (convId) {
+    openChatTabAndThread(Number(convId));
+  } else if (tab && TAB_TITLES[tab]) {
+    switchTab(tab);
+  }
+}
+
 function bindAdminEvents() {
   // Unlock Web Audio on first user interaction
   document.addEventListener('pointerdown', unlockAudioContext, { once: true, passive: true });
   document.addEventListener('keydown', unlockAudioContext, { once: true, passive: true });
 
-  // Notification alert toggle & top-right card stack actions
+  // Notification alert toggle, test bell & top-right card stack actions
   document.getElementById('toggleOrderAlertBtn')?.addEventListener('click', handleOrderAlertToggle);
+  document.getElementById('topbarTestBellBtn')?.addEventListener('click', handleTestBell);
+  document.getElementById('testBellBtn')?.addEventListener('click', handleTestBell);
+  document.getElementById('enablePushBtn')?.addEventListener('click', toggleAdminWebPush);
+
   document.getElementById('orderNotifyStack')?.addEventListener('click', (e) => {
     if (e.target.closest('#clearAllOrderNotifyBtn')) {
       clearAllOrderNotifications();
@@ -1389,12 +2090,74 @@ function bindAdminEvents() {
     if (closeBtn) {
       const id = Number(closeBtn.getAttribute('data-notify-close'));
       dismissOrderNotification(id);
+      return;
+    }
+    const chatOpenBtn = e.target.closest('[data-notify-chat-open]');
+    if (chatOpenBtn) {
+      const convId = Number(chatOpenBtn.getAttribute('data-notify-chat-open'));
+      const msgId = Number(chatOpenBtn.getAttribute('data-notify-chat-msg'));
+      if (msgId) dismissChatNotification(msgId);
+      openChatTabAndThread(convId);
+      return;
+    }
+    const chatCloseBtn = e.target.closest('[data-notify-chat-close]');
+    if (chatCloseBtn) {
+      const msgId = Number(chatCloseBtn.getAttribute('data-notify-chat-close'));
+      dismissChatNotification(msgId);
     }
   });
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && state.admin && state.lastSeenOrderId !== null) {
       pollOrderNotifications({ isInitial: false });
+      if (state.activeTab === 'chat' && state.activeChatConvId) {
+        pollActiveChatThread();
+      }
     }
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (!msg || !state.admin) return;
+      if (msg.type === 'NJ_PUSH_EVENT') {
+        pollOrderNotifications({ isInitial: false });
+      } else if (msg.type === 'NJ_OPEN_TARGET' && msg.data) {
+        if (msg.data.orderId) openOrderById(Number(msg.data.orderId));
+        else if (msg.data.convId) openChatTabAndThread(Number(msg.data.convId));
+      }
+    });
+  }
+
+  // Admin Chat Inbox events
+  let chatDebounce;
+  document.getElementById('adminChatSearch')?.addEventListener('input', () => {
+    clearTimeout(chatDebounce);
+    chatDebounce = setTimeout(loadChatConversations, 220);
+  });
+  document.getElementById('refreshChatBtn')?.addEventListener('click', loadChatConversations);
+  document.getElementById('adminChatConvList')?.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-chat-conv-id]');
+    if (item) {
+      openChatConversation(Number(item.getAttribute('data-chat-conv-id')));
+    }
+  });
+  document.getElementById('adminChatBackBtn')?.addEventListener('click', () => {
+    document.getElementById('adminChatShell')?.classList.remove('is-thread-open');
+    stopChatThreadPolling();
+  });
+  document.getElementById('adminChatBotToggleBtn')?.addEventListener('click', toggleActiveChatBot);
+  document.getElementById('adminChatDeleteBtn')?.addEventListener('click', requestDeleteActiveChat);
+  document.getElementById('adminChatQuickBar')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-admin-quick]');
+    if (chip) {
+      sendAdminChatReply(chip.getAttribute('data-admin-quick'));
+    }
+  });
+  document.getElementById('adminChatReplyForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('adminChatReplyInput');
+    sendAdminChatReply(inp ? inp.value : '');
   });
 
   // Login form
@@ -1419,8 +2182,9 @@ function bindAdminEvents() {
       if (res.storage) renderStorageStatus(res.storage);
       await loadCategories();
       switchTab('stats');
-      updateOrderAlertToggleUi();
+      await syncWebPushStatus();
       startOrderPolling();
+      handleDeepLinkTarget(new URLSearchParams(window.location.search));
       showToast('Đăng nhập quản trị thành công!', 'success');
     } catch (err) {
       errBox.textContent = err.message;
@@ -1828,11 +2592,12 @@ function bindAdminEvents() {
 }
 
 async function initAdminPortal() {
-  initPwa({
+  const pwaInfo = initPwa({
     appTitle: 'NJ Admin',
     appSubtitle: 'Quản lý doanh thu, sản phẩm & đơn COD',
     iconUrl: '/images/icons/admin-192.png'
   });
+  state.swRegPromise = pwaInfo?.swRegPromise || null;
   bindAdminEvents();
   updateOrderAlertToggleUi();
   try {
@@ -1842,7 +2607,9 @@ async function initAdminPortal() {
       if (sess.storage) renderStorageStatus(sess.storage);
       await loadCategories();
       switchTab('stats');
+      await syncWebPushStatus();
       startOrderPolling();
+      handleDeepLinkTarget(new URLSearchParams(window.location.search));
     } else {
       showLoginView();
     }

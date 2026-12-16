@@ -28,6 +28,12 @@ const {
   parseVariantGroups
 } = require('../utils/helpers');
 const { formatProductRow } = require('./public');
+const {
+  ensureVapidKeys,
+  sendPushToAllAdmins,
+  isAllowedPushEndpoint
+} = require('../webPush');
+const { createAdminChatRouter } = require('./chat');
 
 const VALID_STATUSES = ['pending', 'confirmed', 'shipping', 'delivered', 'cancelled'];
 
@@ -107,8 +113,9 @@ async function ensureUniqueSku(db, requestedSku, excludeId = null) {
   return `${candidate}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
 }
 
-function createAdminRouter(db) {
+function createAdminRouter(db, options = {}) {
   const router = express.Router();
+  const adminPath = options.adminPath || '/nj-portal-quan-tri';
 
   const allowedExts = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
   const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -216,6 +223,91 @@ function createAdminRouter(db) {
   router.get('/me', (req, res) => {
     res.json({ admin: req.admin, storage: db.mode });
   });
+
+  // Web Push notification subscription & test bell endpoints
+  router.get(
+    '/push/vapid-key',
+    asyncHandler(async (_req, res) => {
+      const [vapid, countRow] = await Promise.all([
+        ensureVapidKeys(db),
+        db.get('SELECT COUNT(*) AS cnt FROM push_subscriptions')
+      ]);
+      res.json({
+        public_key: vapid.publicKey,
+        subscribed_count: Number(countRow?.cnt || 0)
+      });
+    })
+  );
+
+  router.post(
+    '/push/subscribe',
+    asyncHandler(async (req, res) => {
+      const endpoint = String(req.body?.endpoint || '').trim();
+      const p256dh = String(req.body?.keys?.p256dh || '').trim();
+      const auth = String(req.body?.keys?.auth || '').trim();
+      const deviceLabel = String(req.body?.device_label || '').trim().slice(0, 80);
+
+      if (!isAllowedPushEndpoint(endpoint)) {
+        return res.status(400).json({ error: 'Endpoint Web Push không hợp lệ.' });
+      }
+      const p256dhBuf = Buffer.from(p256dh, 'base64url');
+      const authBuf = Buffer.from(auth, 'base64url');
+      if (p256dhBuf.length !== 65 || p256dhBuf[0] !== 0x04 || authBuf.length !== 16) {
+        return res.status(400).json({ error: 'Khóa mã hóa Web Push không hợp lệ.' });
+      }
+
+      await db.run(
+        `
+        INSERT INTO push_subscriptions (admin_id, endpoint, p256dh, auth, device_label, updated_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(endpoint) DO UPDATE SET
+          admin_id = excluded.admin_id,
+          p256dh = excluded.p256dh,
+          auth = excluded.auth,
+          device_label = excluded.device_label,
+          updated_at = datetime('now')
+      `,
+        [req.admin.id, endpoint, p256dh, auth, deviceLabel]
+      );
+
+      const countRow = await db.get('SELECT COUNT(*) AS cnt FROM push_subscriptions');
+      return res.status(201).json({
+        ok: true,
+        subscribed_count: Number(countRow?.cnt || 0)
+      });
+    })
+  );
+
+  router.post(
+    '/push/unsubscribe',
+    asyncHandler(async (req, res) => {
+      const endpoint = String(req.body?.endpoint || '').trim();
+      if (endpoint) {
+        await db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
+      }
+      const countRow = await db.get('SELECT COUNT(*) AS cnt FROM push_subscriptions');
+      return res.json({
+        ok: true,
+        subscribed_count: Number(countRow?.cnt || 0)
+      });
+    })
+  );
+
+  router.post(
+    '/push/test',
+    asyncHandler(async (_req, res) => {
+      const result = await sendPushToAllAdmins(db, {
+        kind: 'test',
+        title: '🔔 Thử chuông Nhok Jin Admin',
+        body: 'Chuông và thông báo đẩy đã kết nối thành công trên thiết bị này!',
+        url: `${adminPath}?tab=orders`,
+        tag: `nj-test-${Date.now()}`
+      });
+      return res.json({ ok: true, ...result });
+    })
+  );
+
+  router.use('/chat', createAdminChatRouter(db));
 
   router.put(
     '/password',
@@ -757,12 +849,17 @@ function createAdminRouter(db) {
   router.get(
     '/orders/notifications',
     asyncHandler(async (req, res) => {
-      const [latestRow, statusCounts] = await Promise.all([
+      const [latestRow, statusCounts, unreadChatRow, latestChatRow] = await Promise.all([
         db.get('SELECT MAX(id) AS latest_id FROM orders'),
-        getOrderStatusCounts(db)
+        getOrderStatusCounts(db),
+        db.get('SELECT COALESCE(SUM(unread_admin), 0) AS cnt FROM chat_conversations'),
+        db.get("SELECT MAX(id) AS latest_id FROM chat_messages WHERE sender_type = 'customer'")
       ]);
       const latestId = Number(latestRow?.latest_id || 0);
+      const latestChatMsgId = Number(latestChatRow?.latest_id || 0);
+      const unreadChatCount = Number(unreadChatRow?.cnt || 0);
       const rawSince = req.query.since_id;
+      const rawSinceChat = req.query.since_chat_msg_id;
 
       let newOrders = [];
       if (rawSince !== undefined && String(rawSince).trim() !== '') {
@@ -774,11 +871,31 @@ function createAdminRouter(db) {
         newOrders = await attachItems(db, newRows);
       }
 
+      let newChatMessages = [];
+      if (rawSinceChat !== undefined && String(rawSinceChat).trim() !== '') {
+        const sinceChatId = Math.max(0, Number.parseInt(String(rawSinceChat), 10) || 0);
+        newChatMessages = await db.all(
+          `
+          SELECT m.id, m.conversation_id, m.content, m.created_at,
+                 c.customer_name, c.customer_phone
+          FROM chat_messages m
+          JOIN chat_conversations c ON c.id = m.conversation_id
+          WHERE m.sender_type = 'customer' AND m.id > ?
+          ORDER BY m.id DESC
+          LIMIT 10
+        `,
+          [sinceChatId]
+        );
+      }
+
       res.json({
         latest_id: latestId,
         pending_count: statusCounts.pending,
         status_counts: statusCounts,
-        new_orders: newOrders
+        new_orders: newOrders,
+        unread_chat_count: unreadChatCount,
+        latest_chat_msg_id: latestChatMsgId,
+        new_chat_messages: newChatMessages
       });
     })
   );
