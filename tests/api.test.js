@@ -1534,3 +1534,61 @@ test('14. Native Android Admin mobile login, Bearer auth without bot-gate, and s
   assert.equal(apkBuf[2], 0x03);
   assert.equal(apkBuf[3], 0x04);
 });
+
+test('15. Admin price inputs allow odd and sub-1000 VND values (e.g. 102500, 500)', async () => {
+  const adminHtmlRes = await reqJson('/nj-portal-quan-tri', { cookie: adminCookie });
+  assert.equal(adminHtmlRes.status, 200);
+  assert.match(adminHtmlRes.data, /id="prodOriginalPrice"\s+min="1"\s+step="1"/);
+  assert.match(adminHtmlRes.data, /id="prodSalePrice"\s+min="1"\s+step="1"/);
+  assert.equal(adminHtmlRes.data.includes('step="1000"'), false);
+
+  const adminJsRes = await reqJson('/js/admin.js', { useHuman: false });
+  assert.equal(adminJsRes.status, 200);
+  assert.equal(adminJsRes.data.includes('step="1000"'), false);
+
+  const catRes = await reqJson('/api/categories');
+  assert.equal(catRes.status, 200);
+  assert.ok(Array.isArray(catRes.data.categories) && catRes.data.categories.length > 0);
+  const categoryId = catRes.data.categories[0].id;
+
+  const createRes = await reqJson('/api/admin/products', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: {
+      name: 'Sản phẩm giá lẻ Test 15',
+      category_id: categoryId,
+      original_price: 120500,
+      sale_price: 102500,
+      stock: 5,
+      variant_groups: [
+        {
+          name: 'Phiên bản',
+          options: [{ label: 'Bản chuẩn', price: 102500, image_url: '' }]
+        }
+      ]
+    }
+  });
+  assert.equal(createRes.status, 201);
+  assert.equal(createRes.data.product.original_price, 120500);
+  assert.equal(createRes.data.product.sale_price, 102500);
+  assert.equal(createRes.data.product.variant_groups[0].options[0].price, 102500);
+
+  const createdId = createRes.data.product.id;
+  const updateRes = await reqJson(`/api/admin/products/${createdId}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: {
+      original_price: 900,
+      sale_price: 500
+    }
+  });
+  assert.equal(updateRes.status, 200);
+  assert.equal(updateRes.data.product.original_price, 900);
+  assert.equal(updateRes.data.product.sale_price, 500);
+
+  const delRes = await reqJson(`/api/admin/products/${createdId}`, {
+    method: 'DELETE',
+    cookie: adminCookie
+  });
+  assert.equal(delRes.status, 200);
+});

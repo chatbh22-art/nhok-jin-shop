@@ -576,7 +576,7 @@ function renderAdminVariantsEditor() {
           return `
             <div class="variant-option-row">
               <input type="text" class="input" data-vg-idx="${gIdx}" data-vo-field="label" data-vo-idx="${oIdx}" value="${escapeHtml(opt.label)}" placeholder="Tên lựa chọn (VD: Đen, Trắng, Pro)">
-              <input type="number" class="input tabular" data-vg-idx="${gIdx}" data-vo-field="price" data-vo-idx="${oIdx}" min="0" step="1000" value="${opt.price > 0 ? opt.price : ''}" placeholder="Giá riêng (trống = mặc định)">
+              <input type="number" inputmode="numeric" class="input tabular" data-vg-idx="${gIdx}" data-vo-field="price" data-vo-idx="${oIdx}" min="0" step="1" value="${opt.price > 0 ? opt.price : ''}" placeholder="Giá riêng (trống = mặc định)">
               <div class="variant-opt-media">
                 <img class="variant-opt-thumb" src="${escapeHtml(previewSrc)}" alt="">
                 <select class="select" data-vg-idx="${gIdx}" data-vo-field="image_url" data-vo-idx="${oIdx}" aria-label="Ảnh cho lựa chọn">${imgOpts}</select>
@@ -992,11 +992,11 @@ function openOrderEditModal(order) {
       <div class="form-grid-2">
         <div class="field">
           <label for="ordDiscount">Giảm giá (VNĐ)</label>
-          <input type="number" class="input" id="ordDiscount" min="0" step="1000" value="${order.discount_amount}">
+          <input type="number" inputmode="numeric" class="input" id="ordDiscount" min="0" step="1" value="${order.discount_amount}">
         </div>
         <div class="field">
           <label for="ordShippingFee">Phí giao hàng (VNĐ)</label>
-          <input type="number" class="input" id="ordShippingFee" min="0" step="1000" value="${order.shipping_fee}">
+          <input type="number" inputmode="numeric" class="input" id="ordShippingFee" min="0" step="1" value="${order.shipping_fee}">
         </div>
       </div>
 

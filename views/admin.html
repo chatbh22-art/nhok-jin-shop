@@ -440,11 +440,11 @@
           <div class="form-grid-2">
             <div class="field">
               <label for="prodOriginalPrice">Giá gốc (VNĐ) *</label>
-              <input type="number" class="input" id="prodOriginalPrice" min="1000" step="1000" required>
+              <input type="number" inputmode="numeric" class="input" id="prodOriginalPrice" min="1" step="1" placeholder="VD: 150000 hoặc 102500" required>
             </div>
             <div class="field">
               <label for="prodSalePrice">Giá bán khuyến mãi (VNĐ) *</label>
-              <input type="number" class="input" id="prodSalePrice" min="1000" step="1000" required>
+              <input type="number" inputmode="numeric" class="input" id="prodSalePrice" min="1" step="1" placeholder="VD: 102500 hoặc 500" required>
             </div>
           </div>
 
@@ -587,6 +587,6 @@
   <!-- Top-Right New Order Push Notifications -->
   <div class="order-notify-stack" id="orderNotifyStack" role="region" aria-label="Thông báo đơn hàng mới" aria-live="assertive"></div>
 
-  <script type="module" src="/js/admin.js?v=9"></script>
+  <script type="module" src="/js/admin.js?v=10"></script>
 </body>
 </html>
