@@ -1,16 +1,16 @@
 'use strict';
 
-const CACHE_NAME = 'nj-shop-static-v10';
+const CACHE_NAME = 'nj-shop-static-v11';
 const PRECACHE_URLS = [
   '/offline.html',
-  '/css/tokens.css?v=10',
-  '/css/store.css?v=10',
-  '/css/admin.css?v=10',
-  '/css/verify.css?v=10',
+  '/css/tokens.css?v=11',
+  '/css/store.css?v=11',
+  '/css/admin.css?v=11',
+  '/css/verify.css?v=11',
   '/js/utils.js',
   '/js/pwa.js',
-  '/js/shippingLabel.js?v=10',
-  '/js/chatWidget.js?v=10',
+  '/js/shippingLabel.js?v=11',
+  '/js/chatWidget.js?v=11',
   '/images/logo.jpg',
   '/images/favicon.png',
   '/images/icons/shop-192.png',

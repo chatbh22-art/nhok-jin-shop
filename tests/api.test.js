@@ -686,7 +686,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v10/);
+  assert.match(swRes.data, /nj-shop-static-v11/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -842,7 +842,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=10/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=11/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -1312,13 +1312,13 @@ test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notific
   // Storefront, SSR PDP, SW, and Admin portal include new Chat & Push elements
   const homeHtml = await reqJson('/', { useHuman: false });
   assert.equal(homeHtml.status, 200);
-  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=10/);
+  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=11/);
 
   const pdpHtml = await reqJson(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`, {
     useHuman: false
   });
   assert.equal(pdpHtml.status, 200);
-  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=10/);
+  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=11/);
 
   const swJs = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swJs.status, 200);
@@ -1730,4 +1730,28 @@ test('17. Render self-keepalive pings /api/health reliably and workflow handles 
   assert.match(wfText, /concurrency:/);
   assert.match(wfText, /seq 1 12/);
   assert.match(wfText, /"200"/);
+});
+
+test('18. Hero spotlight auto-rotates featured products every 3 seconds with controls', async () => {
+  const homeRes = await reqJson('/', { useHuman: false });
+  assert.equal(homeRes.status, 200);
+  assert.match(homeRes.data, /id="spotlightSlideBody"/);
+  assert.match(homeRes.data, /id="spotlightCarouselBar"/);
+  assert.match(homeRes.data, /id="spotlightDots"/);
+  assert.match(homeRes.data, /id="spotlightPrevBtn"/);
+  assert.match(homeRes.data, /id="spotlightNextBtn"/);
+  assert.match(homeRes.data, /id="spotlightCounter"/);
+
+  const storeJs = await reqJson('/js/store.js', { useHuman: false });
+  assert.equal(storeJs.status, 200);
+  assert.match(storeJs.data, /SPOTLIGHT_INTERVAL_MS\s*=\s*3000/);
+  assert.match(storeJs.data, /function getSpotlightProducts/);
+  assert.match(storeJs.data, /function startSpotlightAutoplay/);
+  assert.match(storeJs.data, /is_featured/);
+
+  const storeCss = await reqJson('/css/store.css', { useHuman: false });
+  assert.equal(storeCss.status, 200);
+  assert.match(storeCss.data, /\.spotlight-carousel-bar/);
+  assert.match(storeCss.data, /\.spotlight-dot/);
+  assert.match(storeCss.data, /\.spotlight-slide-body\.is-switching/);
 });

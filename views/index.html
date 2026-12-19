@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=10">
-  <link rel="stylesheet" href="/css/store.css?v=10">
+  <link rel="stylesheet" href="/css/tokens.css?v=11">
+  <link rel="stylesheet" href="/css/store.css?v=11">
 <!-- __SEO_HEAD__ -->
 </head>
 <body>
@@ -143,20 +143,28 @@
               <span class="spotlight-label">DEAL TÂM ĐIỂM HÔM NAY</span>
               <span class="discount-tag tabular" id="spotlightDiscount"></span>
             </div>
-            <div class="spotlight-img-box">
-              <img id="spotlightImg" src="/images/logo.jpg" alt="Sản phẩm nổi bật">
+            <div class="spotlight-slide-body" id="spotlightSlideBody">
+              <div class="spotlight-img-box" id="spotlightImgWrap">
+                <img id="spotlightImg" src="/images/logo.jpg" alt="Sản phẩm nổi bật">
+              </div>
+              <h2 class="spotlight-name" id="spotlightName"></h2>
+              <p class="spotlight-desc" id="spotlightDesc"></p>
+              <div class="spotlight-price-row">
+                <div>
+                  <span class="price-sale-lg tabular" id="spotlightSalePrice"></span>
+                  <span class="price-orig-lg tabular" id="spotlightOrigPrice"></span>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-silver btn-sm" id="spotlightDetailBtn">Chi tiết</button>
+                  <button type="button" class="btn btn-promo btn-sm" id="spotlightBuyBtn">Mua ngay COD</button>
+                </div>
+              </div>
             </div>
-            <h2 class="spotlight-name" id="spotlightName"></h2>
-            <p class="spotlight-desc" id="spotlightDesc"></p>
-            <div class="spotlight-price-row">
-              <div>
-                <span class="price-sale-lg tabular" id="spotlightSalePrice"></span>
-                <span class="price-orig-lg tabular" id="spotlightOrigPrice"></span>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-silver btn-sm" id="spotlightDetailBtn">Chi tiết</button>
-                <button type="button" class="btn btn-promo btn-sm" id="spotlightBuyBtn">Mua ngay COD</button>
-              </div>
+            <div class="spotlight-carousel-bar" id="spotlightCarouselBar" style="display:none;" aria-label="Điều khiển sản phẩm nổi bật">
+              <button type="button" class="spotlight-nav-btn" id="spotlightPrevBtn" aria-label="Sản phẩm nổi bật trước">‹</button>
+              <div class="spotlight-dots" id="spotlightDots" role="tablist" aria-label="Chọn sản phẩm nổi bật"></div>
+              <span class="spotlight-counter tabular" id="spotlightCounter">1/1</span>
+              <button type="button" class="spotlight-nav-btn" id="spotlightNextBtn" aria-label="Sản phẩm nổi bật tiếp theo">›</button>
             </div>
           </div>
         </aside>
@@ -564,7 +572,7 @@
     </button>
   </nav>
 
-  <script type="module" src="/js/store.js?v=10"></script>
-  <script type="module" src="/js/chatWidget.js?v=10"></script>
+  <script type="module" src="/js/store.js?v=11"></script>
+  <script type="module" src="/js/chatWidget.js?v=11"></script>
 </body>
 </html>

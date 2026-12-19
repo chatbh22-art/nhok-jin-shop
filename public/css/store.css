@@ -361,6 +361,21 @@
   font-weight: 800;
 }
 
+.spotlight-slide-body {
+  transition: opacity 220ms ease, transform 220ms ease;
+  will-change: opacity, transform;
+}
+
+.spotlight-slide-body.is-switching {
+  opacity: 0.16;
+  transform: translateX(8px);
+}
+
+#spotlightImgWrap,
+#spotlightName {
+  cursor: pointer;
+}
+
 .spotlight-img-box {
   background: radial-gradient(circle at 50% 38%, #f8f9fb 0%, #eaecef 55%, #d9dee6 100%);
   border-radius: var(--radius-lg);
@@ -387,10 +402,28 @@
   color: #ffffff;
 }
 
+#spotlightProductView .spotlight-name {
+  line-height: 1.3;
+  min-height: 2.6em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .spotlight-desc {
   margin: 0 0 14px;
   font-size: 13.5px;
   color: var(--text-on-dark-muted);
+}
+
+#spotlightProductView .spotlight-desc {
+  line-height: 1.45;
+  min-height: 2.9em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .spotlight-price-row {
@@ -399,6 +432,73 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.spotlight-carousel-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.spotlight-nav-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.spotlight-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.spotlight-dots {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spotlight-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  transition: width 220ms ease, background-color 220ms ease;
+}
+
+.spotlight-dot.is-active {
+  width: 22px;
+  background-color: var(--silver-base);
+  background-image: var(--brushed-silver-bg);
+}
+
+.spotlight-counter {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-on-dark-muted);
+  min-width: 28px;
+  text-align: right;
+  flex-shrink: 0;
 }
 
 .price-sale-lg {

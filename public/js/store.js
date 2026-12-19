@@ -13,6 +13,7 @@ const CART_STORAGE_KEY = 'nj_shop_cart_v1';
 const VOUCHER_STORAGE_KEY = 'nj_shop_voucher_v1';
 const FREE_SHIP_THRESHOLD = 500000;
 const STANDARD_SHIPPING_FEE = 30000;
+const SPOTLIGHT_INTERVAL_MS = 3000;
 
 const state = {
   categories: [],
@@ -25,7 +26,13 @@ const state = {
   sort: 'featured',
   cart: loadCart(),
   appliedVoucher: loadVoucher(),
-  selectedProductId: null
+  selectedProductId: null,
+  spotlightProducts: [],
+  spotlightIndex: 0,
+  spotlightTimer: null,
+  spotlightSwitchTimer: null,
+  spotlightPaused: false,
+  spotlightControlsBound: false
 };
 
 function makeCartKey(productId, variantLabel = '') {
@@ -139,13 +146,231 @@ function startFlashCountdown() {
   setInterval(tick, 1000);
 }
 
+function getSpotlightProducts() {
+  const seen = new Set();
+  const featuredList = [];
+  const collectFeatured = (arr) => {
+    for (const p of arr || []) {
+      if (p && p.is_featured && !seen.has(p.id)) {
+        seen.add(p.id);
+        featuredList.push(p);
+      }
+    }
+  };
+  collectFeatured(state.allProducts);
+  collectFeatured(state.flashProducts);
+  if (featuredList.length > 0) return featuredList;
+  if (state.flashProducts.length > 0) return state.flashProducts.slice();
+  return state.allProducts.slice(0, 8);
+}
+
+function applySpotlightProduct(product) {
+  if (!product) return;
+  const discEl = document.getElementById('spotlightDiscount');
+  if (product.discount_percent > 0) {
+    discEl.textContent = `-${product.discount_percent}%`;
+    discEl.style.display = 'inline-flex';
+  } else {
+    discEl.style.display = 'none';
+  }
+
+  const imgEl = document.getElementById('spotlightImg');
+  imgEl.src = product.image_url;
+  imgEl.alt = product.name;
+  const imgWrap = document.getElementById('spotlightImgWrap');
+  if (imgWrap) imgWrap.onclick = () => openProductModal(product.id);
+
+  const nameEl = document.getElementById('spotlightName');
+  nameEl.textContent = product.name;
+  nameEl.onclick = () => openProductModal(product.id);
+
+  document.getElementById('spotlightDesc').textContent = product.short_desc || '';
+  document.getElementById('spotlightSalePrice').textContent = formatVND(product.sale_price);
+
+  const origEl = document.getElementById('spotlightOrigPrice');
+  if (product.original_price > product.sale_price) {
+    origEl.textContent = formatVND(product.original_price);
+    origEl.style.display = 'inline';
+  } else {
+    origEl.style.display = 'none';
+  }
+
+  document.getElementById('spotlightDetailBtn').onclick = () => openProductModal(product.id);
+  const buyBtn = document.getElementById('spotlightBuyBtn');
+  if (product.stock <= 0) {
+    buyBtn.textContent = 'Tạm hết hàng';
+    buyBtn.disabled = true;
+    buyBtn.onclick = null;
+  } else {
+    const hasVariants = Array.isArray(product.variant_groups) && product.variant_groups.length > 0;
+    buyBtn.textContent = 'Mua ngay COD';
+    buyBtn.disabled = false;
+    buyBtn.onclick = () => {
+      if (hasVariants) {
+        openProductModal(product.id);
+        return;
+      }
+      addToCart(product, 1, { openDrawer: false });
+      openCheckoutModal();
+    };
+  }
+}
+
+function stopSpotlightAutoplay() {
+  if (state.spotlightTimer) {
+    clearInterval(state.spotlightTimer);
+    state.spotlightTimer = null;
+  }
+}
+
+function startSpotlightAutoplay() {
+  stopSpotlightAutoplay();
+  if (state.spotlightProducts.length <= 1) return;
+  state.spotlightTimer = setInterval(() => {
+    if (state.spotlightPaused || document.visibilityState === 'hidden') return;
+    showSpotlightSlide(state.spotlightIndex + 1, { animate: true });
+  }, SPOTLIGHT_INTERVAL_MS);
+}
+
+function showSpotlightSlide(nextIndex, { animate = false } = {}) {
+  const list = state.spotlightProducts;
+  const len = list.length;
+  if (!len) return;
+
+  const idx = ((nextIndex % len) + len) % len;
+  state.spotlightIndex = idx;
+  const product = list[idx];
+
+  const dotsWrap = document.getElementById('spotlightDots');
+  if (dotsWrap) {
+    dotsWrap.querySelectorAll('[data-spotlight-dot]').forEach((dot) => {
+      const active = Number(dot.getAttribute('data-spotlight-dot')) === idx;
+      dot.classList.toggle('is-active', active);
+      dot.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+  const counterEl = document.getElementById('spotlightCounter');
+  if (counterEl) {
+    counterEl.textContent = `${idx + 1}/${len}`;
+  }
+
+  // Preload next slide image to keep transitions seamless
+  if (len > 1) {
+    const nextProd = list[(idx + 1) % len];
+    if (nextProd?.image_url) {
+      const pre = new Image();
+      pre.src = nextProd.image_url;
+    }
+  }
+
+  const slideBody = document.getElementById('spotlightSlideBody');
+  if (state.spotlightSwitchTimer) {
+    clearTimeout(state.spotlightSwitchTimer);
+    state.spotlightSwitchTimer = null;
+  }
+
+  if (animate && len > 1 && slideBody) {
+    slideBody.classList.add('is-switching');
+    state.spotlightSwitchTimer = setTimeout(() => {
+      applySpotlightProduct(product);
+      requestAnimationFrame(() => {
+        slideBody.classList.remove('is-switching');
+      });
+      state.spotlightSwitchTimer = null;
+    }, 130);
+  } else {
+    if (slideBody) slideBody.classList.remove('is-switching');
+    applySpotlightProduct(product);
+  }
+}
+
+function bindSpotlightControls() {
+  if (state.spotlightControlsBound) return;
+  state.spotlightControlsBound = true;
+
+  const card = document.getElementById('heroSpotlight');
+  const prevBtn = document.getElementById('spotlightPrevBtn');
+  const nextBtn = document.getElementById('spotlightNextBtn');
+  const dotsWrap = document.getElementById('spotlightDots');
+  const imgWrap = document.getElementById('spotlightImgWrap');
+
+  if (card) {
+    card.addEventListener('mouseenter', () => {
+      state.spotlightPaused = true;
+    });
+    card.addEventListener('mouseleave', () => {
+      state.spotlightPaused = false;
+    });
+    card.addEventListener('focusin', () => {
+      state.spotlightPaused = true;
+    });
+    card.addEventListener('focusout', () => {
+      state.spotlightPaused = false;
+    });
+  }
+
+  if (prevBtn) {
+    prevBtn.addEventListener('click', () => {
+      showSpotlightSlide(state.spotlightIndex - 1, { animate: true });
+      startSpotlightAutoplay();
+    });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => {
+      showSpotlightSlide(state.spotlightIndex + 1, { animate: true });
+      startSpotlightAutoplay();
+    });
+  }
+  if (dotsWrap) {
+    dotsWrap.addEventListener('click', (e) => {
+      const dot = e.target.closest('[data-spotlight-dot]');
+      if (!dot) return;
+      const idx = Number(dot.getAttribute('data-spotlight-dot'));
+      if (Number.isFinite(idx)) {
+        showSpotlightSlide(idx, { animate: true });
+        startSpotlightAutoplay();
+      }
+    });
+  }
+
+  if (imgWrap) {
+    let startX = null;
+    imgWrap.addEventListener(
+      'touchstart',
+      (e) => {
+        startX = e.touches?.[0]?.clientX ?? null;
+      },
+      { passive: true }
+    );
+    imgWrap.addEventListener(
+      'touchend',
+      (e) => {
+        if (startX === null || state.spotlightProducts.length <= 1) {
+          startX = null;
+          return;
+        }
+        const endX = e.changedTouches?.[0]?.clientX ?? startX;
+        const delta = endX - startX;
+        startX = null;
+        if (Math.abs(delta) > 36) {
+          showSpotlightSlide(state.spotlightIndex + (delta < 0 ? 1 : -1), { animate: true });
+          startSpotlightAutoplay();
+        }
+      },
+      { passive: true }
+    );
+  }
+}
+
 function renderSpotlight() {
-  const featured =
-    state.flashProducts[0] || state.allProducts.find((p) => p.is_featured) || state.allProducts[0];
+  state.spotlightProducts = getSpotlightProducts();
   const brandView = document.getElementById('spotlightBrandView');
   const productView = document.getElementById('spotlightProductView');
+  const bar = document.getElementById('spotlightCarouselBar');
+  const dotsWrap = document.getElementById('spotlightDots');
 
-  if (!featured) {
+  if (!state.spotlightProducts.length) {
+    stopSpotlightAutoplay();
     if (brandView) brandView.style.display = 'block';
     if (productView) productView.style.display = 'none';
     return;
@@ -154,32 +379,27 @@ function renderSpotlight() {
   if (brandView) brandView.style.display = 'none';
   if (productView) productView.style.display = 'block';
 
-  const discEl = document.getElementById('spotlightDiscount');
-  if (featured.discount_percent > 0) {
-    discEl.textContent = `-${featured.discount_percent}%`;
-    discEl.style.display = 'inline-flex';
-  } else {
-    discEl.style.display = 'none';
-  }
-  const imgEl = document.getElementById('spotlightImg');
-  imgEl.src = featured.image_url;
-  imgEl.alt = featured.name;
-  document.getElementById('spotlightName').textContent = featured.name;
-  document.getElementById('spotlightDesc').textContent = featured.short_desc;
-  document.getElementById('spotlightSalePrice').textContent = formatVND(featured.sale_price);
-  const origEl = document.getElementById('spotlightOrigPrice');
-  if (featured.original_price > featured.sale_price) {
-    origEl.textContent = formatVND(featured.original_price);
-    origEl.style.display = 'inline';
-  } else {
-    origEl.style.display = 'none';
+  const len = state.spotlightProducts.length;
+  if (bar) bar.style.display = len > 1 ? 'flex' : 'none';
+  if (dotsWrap) {
+    dotsWrap.innerHTML =
+      len > 1
+        ? state.spotlightProducts
+            .map(
+              (p, i) =>
+                `<button type="button" class="spotlight-dot${
+                  i === 0 ? ' is-active' : ''
+                }" data-spotlight-dot="${i}" role="tab" aria-selected="${
+                  i === 0 ? 'true' : 'false'
+                }" aria-label="Xem ${escapeHtml(p.name)}"></button>`
+            )
+            .join('')
+        : '';
   }
 
-  document.getElementById('spotlightDetailBtn').onclick = () => openProductModal(featured.id);
-  document.getElementById('spotlightBuyBtn').onclick = () => {
-    addToCart(featured, 1, { openDrawer: false });
-    openCheckoutModal();
-  };
+  bindSpotlightControls();
+  showSpotlightSlide(0, { animate: false });
+  startSpotlightAutoplay();
 }
 
 function renderFlashSale() {
