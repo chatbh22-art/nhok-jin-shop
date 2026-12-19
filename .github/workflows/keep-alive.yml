@@ -2,20 +2,35 @@ name: Keep Render Service Awake
 
 on:
   schedule:
-    # Ping every 5 minutes so Render free tier never enters hibernation
+    # Ping every 5 minutes (backup wake-up net alongside in-process 9-min self-keepalive)
     - cron: '*/5 * * * *'
   workflow_dispatch:
+
+concurrency:
+  group: keep-alive-render
+  cancel-in-progress: true
 
 jobs:
   ping-render:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Ping Nhok Jin Shop Health Endpoint
+      - name: Ping Nhok Jin Shop Health Endpoint (Cold-Start Safe)
         env:
           TARGET_URL: ${{ vars.RENDER_HEALTH_URL || 'https://nhok-jin-shop.onrender.com/api/health' }}
         run: |
           echo "Pinging $TARGET_URL ..."
-          curl -fsSL --retry 3 --retry-delay 5 --max-time 45 "$TARGET_URL"
-          echo ""
-          echo "Render server is awake."
+          for attempt in $(seq 1 12); do
+            http_code=$(curl -sS -o /tmp/health_body.txt -w "%{http_code}" --max-time 25 "$TARGET_URL" || echo "000")
+            echo "Attempt $attempt/12 -> HTTP $http_code"
+            if [ "$http_code" = "200" ]; then
+              cat /tmp/health_body.txt
+              echo ""
+              echo "Render server is awake."
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "Failed to wake Render after 12 attempts."
+          cat /tmp/health_body.txt 2>/dev/null || true
+          exit 1

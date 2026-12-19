@@ -106,7 +106,11 @@ async function createApp(customDbPath, options = {}) {
         node: process.version,
         db: check && check.ok === 1 ? 'connected' : 'error',
         storage: mode,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
+        keep_alive:
+          typeof app.locals.getKeepAliveStats === 'function'
+            ? app.locals.getKeepAliveStats()
+            : { enabled: false }
       });
     })
   );
@@ -380,6 +384,90 @@ async function createApp(customDbPath, options = {}) {
   return app;
 }
 
+function startSelfKeepAlive(options = {}) {
+  const enabledFlag = String(options.enabled ?? process.env.KEEPALIVE ?? '1').trim();
+  if (enabledFlag === '0') {
+    return {
+      enabled: false,
+      url: '',
+      intervalMs: 0,
+      pingOnce: async () => null,
+      stop: () => {},
+      getStats: () => ({ enabled: false })
+    };
+  }
+
+  const rawExternal = String(
+    options.url ||
+      process.env.KEEPALIVE_URL ||
+      (process.env.RENDER_EXTERNAL_URL
+        ? `${String(process.env.RENDER_EXTERNAL_URL).replace(/\/+$/, '')}/api/health`
+        : '')
+  ).trim();
+
+  if (!rawExternal) {
+    return {
+      enabled: false,
+      url: '',
+      intervalMs: 0,
+      pingOnce: async () => null,
+      stop: () => {},
+      getStats: () => ({ enabled: false })
+    };
+  }
+
+  const intervalMs =
+    options.intervalMs !== undefined
+      ? Math.max(50, Math.floor(Number(options.intervalMs)))
+      : Math.max(60000, Math.floor(Number(process.env.KEEPALIVE_INTERVAL_MS) || 9 * 60 * 1000));
+
+  const stats = {
+    enabled: true,
+    url: rawExternal,
+    interval_ms: intervalMs,
+    ping_count: 0,
+    last_ping_at: null,
+    last_status: null,
+    last_error: null
+  };
+
+  async function pingOnce() {
+    stats.last_ping_at = new Date().toISOString();
+    try {
+      const res = await fetch(rawExternal, {
+        method: 'GET',
+        headers: { 'User-Agent': 'nhok-jin-keepalive/1.0' },
+        signal: AbortSignal.timeout(25000)
+      });
+      stats.ping_count += 1;
+      stats.last_status = res.status;
+      stats.last_error = null;
+      return res.status;
+    } catch (err) {
+      stats.ping_count += 1;
+      stats.last_status = null;
+      stats.last_error = err?.message ? String(err.message) : String(err);
+      return null;
+    }
+  }
+
+  const timer = setInterval(() => {
+    pingOnce();
+  }, intervalMs);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+
+  return {
+    enabled: true,
+    url: rawExternal,
+    intervalMs,
+    pingOnce,
+    stop: () => clearInterval(timer),
+    getStats: () => ({ ...stats })
+  };
+}
+
 if (require.main === module) {
   const PORT = Number(process.env.PORT) || 3000;
   createApp()
@@ -390,8 +478,19 @@ if (require.main === module) {
         );
       });
 
+      const keepAlive = startSelfKeepAlive();
+      app.locals.getKeepAliveStats = keepAlive.getStats;
+      if (keepAlive.enabled) {
+        console.log(
+          `Keep-alive self-ping active -> ${keepAlive.url} every ${Math.round(
+            keepAlive.intervalMs / 1000
+          )}s`
+        );
+      }
+
       const shutdown = (signal) => {
         console.log(`Received ${signal}, shutting down gracefully...`);
+        keepAlive.stop();
         server.close(() => {
           app.locals.close();
           process.exit(0);
@@ -408,4 +507,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createApp, resolveAdminPath };
+module.exports = { createApp, resolveAdminPath, startSelfKeepAlive };

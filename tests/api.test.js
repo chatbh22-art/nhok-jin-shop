@@ -1702,3 +1702,32 @@ test('16. TikTok-Shop-style shipping label SVGs, carrier tracking persistence, a
   assert.match(adminCss.data, /@media print/);
   assert.match(adminCss.data, /\.sl-cod-banner/);
 });
+
+test('17. Render self-keepalive pings /api/health reliably and workflow handles cold starts', async () => {
+  const { startSelfKeepAlive } = require('../server');
+  const ka = startSelfKeepAlive({ url: `${baseUrl}/api/health`, intervalMs: 60 });
+  app.locals.getKeepAliveStats = ka.getStats;
+
+  try {
+    await sleep(180);
+    const stats = ka.getStats();
+    assert.equal(stats.enabled, true);
+    assert.ok(stats.ping_count >= 1);
+    assert.equal(stats.last_status, 200);
+    assert.equal(stats.last_error, null);
+
+    const healthRes = await reqJson('/api/health', { useHuman: false });
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.data.keep_alive?.enabled, true);
+    assert.ok(healthRes.data.keep_alive?.ping_count >= 1);
+  } finally {
+    ka.stop();
+    app.locals.getKeepAliveStats = null;
+  }
+
+  const wfPath = path.join(__dirname, '..', '.github', 'workflows', 'keep-alive.yml');
+  const wfText = fs.readFileSync(wfPath, 'utf8');
+  assert.match(wfText, /concurrency:/);
+  assert.match(wfText, /seq 1 12/);
+  assert.match(wfText, /"200"/);
+});
