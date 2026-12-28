@@ -13,7 +13,7 @@ import {
   buildJntCopyText,
   getSavedSenderInfo,
   saveSenderInfo
-} from './shippingLabel.js?v=11';
+} from './shippingLabel.js?v=12';
 
 const TAB_TITLES = {
   stats: 'Thống kê doanh thu',

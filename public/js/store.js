@@ -8,6 +8,7 @@ import {
   copyToClipboard
 } from './utils.js';
 import { initPwa } from './pwa.js';
+import { initSearchSuggestions } from './searchSuggest.js?v=12';
 
 const CART_STORAGE_KEY = 'nj_shop_cart_v1';
 const VOUCHER_STORAGE_KEY = 'nj_shop_voucher_v1';
@@ -1599,23 +1600,27 @@ function bindEvents() {
     }
   });
 
-  // Search form & live input clear toggle
-  const searchInput = document.getElementById('storeSearchInput');
-  const clearBtn = document.getElementById('clearSearchBtn');
-  searchInput.addEventListener('input', () => {
-    clearBtn.classList.toggle('is-visible', Boolean(searchInput.value.trim()));
-  });
-  clearBtn.addEventListener('click', () => {
-    searchInput.value = '';
-    clearBtn.classList.remove('is-visible');
-    state.searchQuery = '';
+  // Search form, single clear button & live thumbnail suggestions dropdown
+  const runCatalogSearch = (query) => {
+    state.searchQuery = query;
     loadCatalogProducts();
-  });
-  document.getElementById('storeSearchForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    state.searchQuery = searchInput.value.trim();
-    loadCatalogProducts();
-    document.getElementById('san-pham')?.scrollIntoView({ behavior: 'smooth' });
+    if (query) {
+      document.getElementById('san-pham')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+  initSearchSuggestions({
+    formEl: document.getElementById('storeSearchForm'),
+    inputEl: document.getElementById('storeSearchInput'),
+    clearBtnEl: document.getElementById('clearSearchBtn'),
+    dropdownEl: document.getElementById('searchSuggestDropdown'),
+    getProducts: async () => {
+      if (state.allProducts.length > 0) return state.allProducts;
+      const res = await apiFetch('/api/products?sort=featured');
+      state.allProducts = res.products || [];
+      return state.allProducts;
+    },
+    onSelectProduct: (prod) => openProductModal(prod.id),
+    onSubmitQuery: runCatalogSearch
   });
 
   // Sort & Flash shortcut & Reset

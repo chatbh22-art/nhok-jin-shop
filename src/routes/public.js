@@ -182,13 +182,14 @@ function createPublicRouter(db, options = {}) {
       }
 
       const search = String(req.query.search || '').trim();
-      if (search) {
-        const pattern = `%${search}%`;
-        conditions.push(
-          '(p.name LIKE ? OR p.sku LIKE ? OR p.short_desc LIKE ? OR p.description LIKE ?)'
-        );
-        params.push(pattern, pattern, pattern, pattern);
-      }
+      const normalizeText = (s) =>
+        String(s || '')
+          .toLowerCase()
+          .replace(/đ/g, 'd')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
 
       if (req.query.flash_sale === '1' || req.query.flash_sale === 'true') {
         conditions.push('p.is_flash_sale = 1');
@@ -221,7 +222,18 @@ function createPublicRouter(db, options = {}) {
         WHERE ${conditions.join(' AND ')}
         ORDER BY ${orderBy}
       `;
-      const rows = await db.all(sql, params);
+      let rows = await db.all(sql, params);
+      if (search) {
+        const tokens = normalizeText(search).split(' ').filter(Boolean);
+        if (tokens.length > 0) {
+          rows = rows.filter((r) => {
+            const haystack = normalizeText(
+              `${r.name} ${r.sku} ${r.short_desc} ${r.description} ${r.category_name}`
+            );
+            return tokens.every((tok) => haystack.includes(tok));
+          });
+        }
+      }
       const products = rows.map(formatProductRow);
       res.json({ products, total: products.length });
     })

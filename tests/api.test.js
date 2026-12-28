@@ -686,7 +686,7 @@ test('8. Dual PWA manifests, service worker, offline page, and secret admin mani
   const swRes = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swRes.status, 200);
   assert.equal(swRes.headers.get('cache-control'), 'no-cache');
-  assert.match(swRes.data, /nj-shop-static-v11/);
+  assert.match(swRes.data, /nj-shop-static-v12/);
 
   const offlineRes = await reqJson('/offline.html', { useHuman: false });
   assert.equal(offlineRes.status, 200);
@@ -842,7 +842,7 @@ test('10. Admin order notifications endpoint, status counts, and color/notificat
   assert.match(adminHtmlRes.data, /id="toggleOrderAlertBtn"/);
   assert.match(adminHtmlRes.data, /id="sidebarPendingOrdersBadge"/);
   assert.match(adminHtmlRes.data, /filter-pill-pending/);
-  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=11/);
+  assert.match(adminHtmlRes.data, /\/css\/admin\.css\?v=12/);
 });
 
 test('11. Product multi-image gallery, variants (color/version pricing), multi-variant COD order, and legacy DB migration', async () => {
@@ -1312,13 +1312,13 @@ test('13. Live-DB Chatbot, Customer <-> Admin Chat, Bot Toggle, Combined Notific
   // Storefront, SSR PDP, SW, and Admin portal include new Chat & Push elements
   const homeHtml = await reqJson('/', { useHuman: false });
   assert.equal(homeHtml.status, 200);
-  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=11/);
+  assert.match(homeHtml.data, /\/js\/chatWidget\.js\?v=12/);
 
   const pdpHtml = await reqJson(`/san-pham/${encodeURIComponent(earbudsProd.slug)}`, {
     useHuman: false
   });
   assert.equal(pdpHtml.status, 200);
-  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=11/);
+  assert.match(pdpHtml.data, /\/js\/chatWidget\.js\?v=12/);
 
   const swJs = await reqJson('/sw.js', { useHuman: false });
   assert.equal(swJs.status, 200);
@@ -1754,4 +1754,37 @@ test('18. Hero spotlight auto-rotates featured products every 3 seconds with con
   assert.match(storeCss.data, /\.spotlight-carousel-bar/);
   assert.match(storeCss.data, /\.spotlight-dot/);
   assert.match(storeCss.data, /\.spotlight-slide-body\.is-switching/);
+});
+
+test('19. Single search clear button, live thumbnail suggestion ranking, and accent-insensitive search', async () => {
+  const homeRes = await reqJson('/', { useHuman: false });
+  assert.equal(homeRes.status, 200);
+  assert.match(homeRes.data, /id="clearSearchBtn"/);
+  assert.match(homeRes.data, /id="searchSuggestDropdown"/);
+  assert.match(homeRes.data, /autocomplete="off"/);
+
+  const storeCss = await reqJson('/css/store.css', { useHuman: false });
+  assert.equal(storeCss.status, 200);
+  assert.match(storeCss.data, /::-webkit-search-cancel-button/);
+  assert.match(storeCss.data, /\.search-suggest-dropdown/);
+  assert.match(storeCss.data, /\.search-suggest-thumb/);
+
+  const { normalizeSearchText, rankProductMatches } = await import('../public/js/searchSuggest.js');
+  assert.equal(normalizeSearchText('Chuột Không Dây Đẹp'), 'chuot khong day dep');
+
+  const sampleList = [
+    { id: 1, name: 'Chuột không dây trong suốt Jin', sku: 'NJ-CH-01', category_name: 'Phụ kiện', short_desc: '2.4G', is_featured: true, sold_count: 10 },
+    { id: 2, name: 'Tai nghe Bluetooth ANC Pro', sku: 'NJ-TN-02', category_name: 'Âm thanh', short_desc: 'Pin 36h', is_featured: true, sold_count: 20 }
+  ];
+  const noAccent = rankProductMatches(sampleList, 'chuot');
+  assert.equal(noAccent.totalMatches, 1);
+  assert.equal(noAccent.matches[0].id, 1);
+
+  const withAccent = rankProductMatches(sampleList, 'chuột');
+  assert.equal(withAccent.totalMatches, 1);
+  assert.equal(withAccent.matches[0].id, 1);
+
+  const apiSearch = await reqJson('/api/products?search=sac');
+  assert.equal(apiSearch.status, 200);
+  assert.ok(apiSearch.data.products.some((p) => p.sku === 'NJ-PK-004'));
 });

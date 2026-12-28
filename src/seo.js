@@ -453,8 +453,8 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=11">
-  <link rel="stylesheet" href="/css/store.css?v=11">
+  <link rel="stylesheet" href="/css/tokens.css?v=12">
+  <link rel="stylesheet" href="/css/store.css?v=12">
   <script type="application/ld+json">${safeJsonLd({ '@context': 'https://schema.org', '@graph': ldGraph })}</script>
 </head>
 <body>
@@ -482,10 +482,12 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
           </div>
         </a>
 
-        <form class="header-search" action="/" method="GET" role="search">
+        <form class="header-search" id="pdpSearchForm" action="/" method="GET" role="search">
           <span class="search-icon" aria-hidden="true">🔍</span>
-          <input type="search" name="q" placeholder="Tìm tai nghe, nồi chiên, sạc GaN, mã SKU..." aria-label="Tìm kiếm sản phẩm">
+          <input type="search" id="pdpSearchInput" name="q" placeholder="Tìm tai nghe, nồi chiên, sạc GaN, mã SKU..." aria-label="Tìm kiếm sản phẩm" autocomplete="off">
+          <button type="button" class="search-clear-btn" id="pdpClearSearchBtn" aria-label="Xóa từ khóa">✕</button>
           <button type="submit" class="search-submit-btn">Tìm</button>
+          <div class="search-suggest-dropdown" id="pdpSearchSuggestDropdown" role="listbox" aria-label="Gợi ý sản phẩm" hidden></div>
         </form>
 
         <nav class="header-nav" aria-label="Điều hướng chính">
@@ -1026,7 +1028,30 @@ ${getGoogleVerificationTag()}  <link rel="canonical" href="${escapeHtml(canonica
       }
     })();
   </script>
-  <script type="module" src="/js/chatWidget.js?v=11"></script>
+  <script type="module" src="/js/chatWidget.js?v=12"></script>
+  <script type="module">
+    import { initSearchSuggestions } from '/js/searchSuggest.js?v=12';
+    let cachedProducts = null;
+    initSearchSuggestions({
+      formEl: document.getElementById('pdpSearchForm'),
+      inputEl: document.getElementById('pdpSearchInput'),
+      clearBtnEl: document.getElementById('pdpClearSearchBtn'),
+      dropdownEl: document.getElementById('pdpSearchSuggestDropdown'),
+      getProducts: async () => {
+        if (cachedProducts) return cachedProducts;
+        const res = await fetch('/api/products?sort=featured');
+        const data = await res.json();
+        cachedProducts = Array.isArray(data.products) ? data.products : [];
+        return cachedProducts;
+      },
+      onSelectProduct: (prod) => {
+        window.location.href = '/san-pham/' + encodeURIComponent(prod.slug || prod.id);
+      },
+      onSubmitQuery: (q) => {
+        window.location.href = q ? '/?q=' + encodeURIComponent(q) : '/';
+      }
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -1043,8 +1068,8 @@ function renderNotFoundPageHtml(origin) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=11">
-  <link rel="stylesheet" href="/css/store.css?v=11">
+  <link rel="stylesheet" href="/css/tokens.css?v=12">
+  <link rel="stylesheet" href="/css/store.css?v=12">
 </head>
 <body class="seo-404-body">
   <main class="seo-404-wrap">
